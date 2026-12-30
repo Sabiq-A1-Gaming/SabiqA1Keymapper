@@ -1,40 +1,90 @@
-# Sabiq A1 Keymapper
+<div align="center">
+  <img src="docs/logo.png" alt="Sabiq A1 Gaming Logo" width="112" />
+  <h1>Sabiq A1 Keymapper</h1>
+  <p><strong>Made By <a href="https://www.youtube.com/@SabiqA1Gaming">Sabiq A1 Gaming</a></strong> — Free, open-source, <strong>BG-Safe (no autoclicker)</strong> Android OTG keyboard &amp; mouse keymapper.</p>
 
-**Made By Sabiq A1 Gaming** ([YouTube · @SabiqA1Gaming](https://www.youtube.com/@SabiqA1Gaming)) — Free, open-source, **BG-Safe (no autoclicker)** keyboard & mouse OTG keymapper for Android games, pre-loaded with Sabiq A1 Gaming's **Blockman GO BedWars setup**!
+  <p>
+    <a href="https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest"><img alt="Release" src="https://img.shields.io/badge/release-v4.3.0-FFD60A?style=for-the-badge&labelColor=10131C" /></a>
+    <a href="https://www.virustotal.com/gui/file/6965dec4a0a39a00d0cd9b1becb267e4ef36d86d84483758af6048f5c100d5a7/detection"><img alt="VirusTotal" src="https://img.shields.io/badge/VirusTotal-0%2F67_Clean-34D399?style=for-the-badge&labelColor=10131C" /></a>
+    <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-4C7CFF?style=for-the-badge&labelColor=10131C" /></a>
+    <a href="https://www.youtube.com/@SabiqA1Gaming"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-@SabiqA1Gaming-FF0033?style=for-the-badge&labelColor=10131C" /></a>
+  </p>
 
-> **Official Download Warning:** Only download **Sabiq A1 Keymapper** from the official GitHub Releases page linked on **@SabiqA1Gaming**'s YouTube channel. Ignore re-uploads or modded APKs.
+  <p>
+    <a href="https://sabiq-a1-keymapper.netlify.app"><strong>🌐 Official Download Page</strong></a> ·
+    <a href="https://sabiq-a1-keymapper.netlify.app/download"><strong>⬇ Direct Universal APK (16.6 MB)</strong></a> ·
+    <a href="https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest"><strong>📦 GitHub Releases</strong></a>
+  </p>
+</div>
+
+> **Official Download Only:** Download **Sabiq A1 Keymapper** exclusively from this repository's [Releases](https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest) page or [sabiq-a1-keymapper.netlify.app](https://sabiq-a1-keymapper.netlify.app). Verify file integrity using `SHA256SUMS.txt` before installing.
+
+---
 
 ## Highlights (`v4.3.0`)
-- **No Shizuku or PC required** — Built-in Wireless Debugging activation is default (Shizuku is still supported as an optional tab)
-- **Sabiq A1 BedWars Default Preset built-in** — 39 controls & 11 BG-safe single-shot macros (`2400×1080` reference, auto-scales to any screen size/DPI; detects both `com.sandboxol.indiegame` and `com.sandboxol.blockymods`)
-- **Zero key drops with simultaneous K+M** — Smooth captured cursor with 4 selectable styles (`Android Black`, `Windows`, `Cross`, `Gold`), custom size, and color picker
-- **Animated Bottom Glow Swipe Bar** — Swipe up/down smoothly, tap outside to dismiss, or toggle it off inside the app (while hidden, **`F11`**, the notification **Menu** action, and the Home recovery banner still open the menu instantly)
-- **BG-Safe Single-Shot Macros** — Visual step editor with numbered pins, live auto-saved **Test**, enforced **25 ms minimum step delay**, and **no infinite loops / no autoclicker**
-- **Order-independent combo bindings** — `Alt+R` ↔ `R+Alt`, `F9+E` ↔ `E+F9`, and full mouse side-button (`M4`/`M5`) support
-- **Live K+M Streamer Visualizer** — Optional movable on-screen key/mouse overlay (off by default)
-- **Fix My Phone Wizard + Copy Debug Info** — Brand-aware tips for ColorOS/Realme/Oppo, HyperOS/MIUI, OriginOS, One UI, and Pixel
-- **Undo / Redo + Keymapping Logs** — Persistent edit history with 1-tap restore
-- **Easy Profile Sharing** — Export/import `.sabiqcfg`, legacy `.krylogg`, and **BlueStacks `.cfg`** files
-- **Silent notifications & Stop All & Quit** — Clean shutdown with zero ghost notification sounds
-- **Universal APK** — Android 8.0+ (`minSdk 26`, `targetSdk 34`), covering `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`
+- **No Shizuku or PC required** — Built-in Wireless Debugging activation is default (Android 11+); optional Shizuku tab is still supported.
+- **Baked-in Sabiq A1 BedWars Default Preset** — 39 controls & 11 BG-Safe single-shot macros (`2400×1080` reference, auto-scaled to any screen size/DPI). Detects both `com.sandboxol.indiegame` and `com.sandboxol.blockymods`.
+- **Zero key drops with simultaneous K+M** — Smooth captured cursor with 4 styles (`Android Black`, `Windows`, `Cross`, `Gold`), size slider & color picker.
+- **Animated Bottom Glow Swipe Bar** — Borderless Canvas breathing golden glow; toggleable only inside the app (**Settings → Cursor Style & Streamer Key HUD**). When hidden, **`F11`**, the silent notification **Menu** action, and the Home **Show** banner still open the menu.
+- **BG-Safe Single-Shot Macros** — Visual pin editor with auto-saved **Test**, enforced **`25 ms`** minimum step delay, **no autoclicker / no infinite loops**.
+- **Order-independent combo bindings** — `Alt+R` ↔ `R+Alt`, `F9+E` ↔ `E+F9`, plus mouse side buttons (`M4`/`M5`) and queued hotbar scrolling (`WheelCycle`).
+- **Fix My Phone Wizard + Copy Debug Info** — Brand-aware setup tips (`ColorOS`, `HyperOS`, `OriginOS`, `One UI`, `Pixel`) & 1-tap bug report diagnostics.
+- **Undo/Redo + Keymapping Logs** · **Optional Live K+M Visualizer** (off by default) · **`.sabiqcfg` / `.krylogg` / BlueStacks `.cfg` import**.
+- **Universal Compatibility** — Android 8.0+ (`minSdk 26`, `targetSdk 34`) covering `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
 
-## Default App Shortcuts (Editable in Settings → App Shortcuts)
-| Shortcut | Action |
-| :--- | :--- |
-| `Ctrl` | Toggle Mouse Lock / Look Mode |
-| `F8` | Reset Hotbar Scroll Tracker to Slot 1 |
-| `F10` | Toggle Controls ON / OFF (Chat Mode) |
-| `F11` | Open / Close In-Game Overlay Menu |
-| `Shift + Esc + K` | Emergency Stop (Release All Touches) |
+---
 
-*(Open **Keybinds** on the Home screen anytime to see your currently bound app shortcuts.)*
+## Screenshots & Demo
+*Fresh `v4.3.0` app UI screenshots and a short BedWars demo GIF will be added under `docs/screenshots/` after final recording.*
 
-## Viewer Setup (No Root, No PC)
-1. Install **`SabiqA1Keymapper-universal.apk`** and allow **Display over other apps** for *Sabiq A1 Keymapper*.
-2. Open **Settings** inside the app and activate using **Sabiq A1 (Built-in Wireless Debugging)** — or switch to the **Shizuku** tab if you already use Shizuku.
-3. Plug in **Keyboard + Mouse → USB Hub → OTG Adapter → Phone**.
-4. Add **Blockman GO** (1-tap Quick Add banner) and tap **Play**!
-5. Swipe up from the golden **bottom glow bar** (or press **`F11`**) to open the menu and tap **Edit HUD** to adjust any button or macro live over the game.
+### Signed Release Verification (`0 / 67` Clean on VirusTotal)
+<p align="center">
+  <a href="https://www.virustotal.com/gui/file/6965dec4a0a39a00d0cd9b1becb267e4ef36d86d84483758af6048f5c100d5a7/detection">
+    <img src="docs/virustotal-v4.3.0-signed.png" alt="VirusTotal 0/67 Clean Scan for SabiqA1Keymapper-v4.3.0-universal-signed.apk" width="760" />
+  </a>
+</p>
+
+| Release Asset | Size (GitHub / Binary) | SHA-256 |
+| :--- | :--- | :--- |
+| `SabiqA1Keymapper-v4.3.0-universal-signed.apk` | `16.6 MB` (`15.84 MiB`) | `6965DEC4A0A39A00D0CD9B1BECB267E4EF36D86D84483758AF6048F5C100D5A7` |
+| `SabiqA1Keymapper-v4.3.0-arm64-v8a-signed.apk` | `14.0 MB` (`13.37 MiB`) | `4AC523DCFB55A77A70C187853F02DAE0D0D52575E3CE3517241FCABFDCC29AD7` |
+
+- **Signer Certificate DN:** `CN=Sabiq A1 Gaming, O=Sabiq A1 Gaming, C=IN`
+- **Signer Certificate SHA-256:** `00c6d3fad3eb99730c132df48f2cb6eda3eb202afe5cc48b0588eba75ecc551f`
+- Full checksum list for all ABI splits is attached to each release as `SHA256SUMS.txt`.
+
+---
+
+## Complete App Shortcut Reference *(Editable in Settings → App Shortcuts)*
+| Default Shortcut | Action | Notes |
+| :--- | :--- | :--- |
+| `Ctrl` | Toggle Mouse Lock / Look Mode | Locks cursor for 360° camera look; `E` / `F9` / `Esc` auto-pause Look Mode |
+| `F8` | Reset Hotbar Scroll Tracker | Resets `WheelCycle` tracker back to Slot 1 |
+| `F10` | Toggle Controls ON / OFF | Manual Chat Mode toggle (works even while paused) |
+| `F11` | Open / Close Overlay Menu | Works even if the bottom glow bar is hidden or controls are paused |
+| `Shift + Esc + K` | Emergency Stop | Immediately releases all active touches and pauses controls |
+
+*(Open **Keybinds** on the Home screen anytime to view your active shortcut bindings.)*
+
+---
+
+## Quick Setup (No Root, No PC)
+1. **Verify & Install:** Download `SabiqA1Keymapper-v4.3.0-universal-signed.apk` from [Releases](https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest) or [sabiq-a1-keymapper.netlify.app](https://sabiq-a1-keymapper.netlify.app). Optionally verify the SHA-256 hash against `SHA256SUMS.txt` (`Get-FileHash <file> -Algorithm SHA256` on Windows or `sha256sum <file>` on Linux/macOS) before installing.
+2. **Allow Overlay:** Grant **Display over other apps** to *Sabiq A1 Keymapper* (not Blockman GO).
+3. **Activate:** Open **Settings** and follow **Built-in Wireless Debugging** (or **Shizuku**). Check **Fix My Phone** for brand-specific toggles.
+4. **Connect & Play:** Plug **Keyboard + Mouse → USB Hub → OTG Adapter → Phone**, add **Blockman GO**, tap **Play**, and swipe the golden glow bar (or press **`F11`**) to customize.
+
+> **Upgrading from an older debug/test build?** Export your custom layout first, uninstall the old debug APK, then install the signed release build (`CN=Sabiq A1 Gaming`). All future signed releases update cleanly on top.
+
+---
+
+## Documentation
+- [**Troubleshooting & Tested Devices**](TROUBLESHOOTING.md) — OEM checklists (`ColorOS`, `HyperOS`, `OriginOS`, `One UI`, `Pixel`), common fixes & bug reporting.
+- [**Privacy Policy**](PRIVACY.md) — 100% local, zero analytics/ads, and full explanation of every Android permission.
+- [**Changelog**](CHANGELOG.md) — Release history & upgrade notes.
+- [**Third-Party Notices**](THIRD_PARTY_NOTICES.md) — Open-source attributions & trademarks.
+
+---
 
 ## Build from Source
 Requires Android SDK Platform 36, NDK `27.1.12297006`, CMake `3.22.1`, and JDK 17+.
@@ -47,6 +97,6 @@ Requires Android SDK Platform 36, NDK `27.1.12297006`, CMake `3.22.1`, and JDK 1
 ./gradlew assembleRelease --no-daemon
 ```
 
-## License & Open-Source Credits
-Customized and maintained by **Sabiq A1 Gaming** — [youtube.com/@SabiqA1Gaming](https://www.youtube.com/@SabiqA1Gaming).
-Built on top of open-source **Klyro** (GPL-3.0, © Hitorirt), **XtMapper** (GPL-3.0), **keysync** (Apache-2.0), **libadb-android**, and **Shizuku API**. Distributed under **GPL-3.0** — see [LICENSE](LICENSE).
+## License
+Distributed under **GPL-3.0** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Built on **Klyro** (GPL-3.0, © Hitorirt), **XtMapper** (GPL-3.0), **keysync** (Apache-2.0), **libadb-android**, and **Shizuku API**.
