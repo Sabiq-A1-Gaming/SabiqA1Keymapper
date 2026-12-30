@@ -41,8 +41,8 @@ Open **Settings → Fix My Phone (Auto-Setup Wizard)** inside the app to jump di
 3. Make sure your phone is connected to **Wi-Fi** (Android disables Wireless Debugging without Wi-Fi).
 4. Return to Sabiq A1 Keymapper and tap **Start / Activate** again (or use the **Shizuku** tab as an alternative).
 
-### Can't grant "Display over other apps" (Blockman GO isn't listed)
-Turn ON **Display over other apps** for **`Sabiq A1 Keymapper`** — **not** for Blockman GO. The overlay permission lets the keymapper draw buttons over the game.
+### Can't grant "Display over other apps" (my game isn't listed)
+Turn ON **Display over other apps** for **`Sabiq A1 Keymapper`** — **not** for your game (e.g., Blockman GO). The overlay permission lets the keymapper draw buttons over any game.
 
 ### Overlay glow bar is hidden / can't open the menu
 - Press **`F11`** in-game (or whatever key you set in **Settings → App Shortcuts → Open Overlay Menu**).

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/logo.png" alt="Sabiq A1 Gaming Logo" width="112" />
   <h1>Sabiq A1 Keymapper</h1>
-  <p><strong>Made By <a href="https://www.youtube.com/@SabiqA1Gaming">Sabiq A1 Gaming</a></strong> — Free, open-source, <strong>BG-Safe (no autoclicker)</strong> Android OTG keyboard &amp; mouse keymapper.</p>
+  <p><strong>Made By <a href="https://www.youtube.com/@SabiqA1Gaming">Sabiq A1 Gaming</a></strong> — Free, open-source Android OTG keyboard &amp; mouse keymapper for <strong>any mobile game</strong> (no autoclicker / BG-Safe, no root, no PC).</p>
 
   <p>
     <a href="https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest"><img alt="Release" src="https://img.shields.io/badge/release-v4.3.0-FFD60A?style=for-the-badge&labelColor=10131C" /></a>
@@ -22,8 +22,9 @@
 ---
 
 ## Highlights (`v4.3.0`)
+- **Works with any Android game** — Add any game from your phone and map buttons, joysticks, look mode, scroll cycling, and single-shot macros live over the game screen.
 - **No Shizuku or PC required** — Built-in Wireless Debugging activation is default (Android 11+); optional Shizuku tab is still supported.
-- **Baked-in Sabiq A1 BedWars Default Preset** — 39 controls & 11 BG-Safe single-shot macros (`2400×1080` reference, auto-scaled to any screen size/DPI). Detects both `com.sandboxol.indiegame` and `com.sandboxol.blockymods`.
+- **Optional Sabiq A1 BedWars Preset built-in** — Ready-to-use Blockman GO BedWars starter layout (39 controls & 11 BG-Safe single-shot macros, `2400×1080` reference auto-scaled to any screen size/DPI; detects both `com.sandboxol.indiegame` and `com.sandboxol.blockymods`).
 - **Zero key drops with simultaneous K+M** — Smooth captured cursor with 4 styles (`Android Black`, `Windows`, `Cross`, `Gold`), size slider & color picker.
 - **Animated Bottom Glow Swipe Bar** — Borderless Canvas breathing golden glow; toggleable only inside the app (**Settings → Cursor Style & Streamer Key HUD**). When hidden, **`F11`**, the silent notification **Menu** action, and the Home **Show** banner still open the menu.
 - **BG-Safe Single-Shot Macros** — Visual pin editor with auto-saved **Test**, enforced **`25 ms`** minimum step delay, **no autoclicker / no infinite loops**.
@@ -70,9 +71,9 @@
 
 ## Quick Setup (No Root, No PC)
 1. **Verify & Install:** Download `SabiqA1Keymapper-v4.3.0-universal-signed.apk` from [Releases](https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest) or [sabiq-a1-keymapper.netlify.app](https://sabiq-a1-keymapper.netlify.app). Optionally verify the SHA-256 hash against `SHA256SUMS.txt` (`Get-FileHash <file> -Algorithm SHA256` on Windows or `sha256sum <file>` on Linux/macOS) before installing.
-2. **Allow Overlay:** Grant **Display over other apps** to *Sabiq A1 Keymapper* (not Blockman GO).
+2. **Allow Overlay:** Grant **Display over other apps** to *Sabiq A1 Keymapper* (not your game).
 3. **Activate:** Open **Settings** and follow **Built-in Wireless Debugging** (or **Shizuku**). Check **Fix My Phone** for brand-specific toggles.
-4. **Connect & Play:** Plug **Keyboard + Mouse → USB Hub → OTG Adapter → Phone**, add **Blockman GO**, tap **Play**, and swipe the golden glow bar (or press **`F11`**) to customize.
+4. **Connect & Play:** Plug **Keyboard + Mouse → USB Hub → OTG Adapter → Phone**, add **any game** (e.g., Blockman GO, Minecraft, Roblox, etc.), tap **Play**, and swipe the golden glow bar (or press **`F11`**) to customize.
 
 > **Upgrading from an older debug/test build?** Export your custom layout first, uninstall the old debug APK, then install the signed release build (`CN=Sabiq A1 Gaming`). All future signed releases update cleanly on top.
 
