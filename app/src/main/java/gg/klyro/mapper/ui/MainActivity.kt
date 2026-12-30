@@ -18,6 +18,7 @@ import gg.klyro.mapper.game.GameRepository
 import gg.klyro.mapper.mapping.MappingRepository
 import gg.klyro.mapper.ui.screens.ActivationScreen
 import gg.klyro.mapper.ui.screens.AddGamesScreen
+import gg.klyro.mapper.ui.screens.HardwareVisualizerScreen
 import gg.klyro.mapper.ui.screens.HomeScreen
 import gg.klyro.mapper.ui.screens.PairingScreen
 import gg.klyro.mapper.ui.theme.KlyroTheme
@@ -27,6 +28,7 @@ object Routes {
     const val ADD_GAMES = "add_games"
     const val PAIRING = "pairing"
     const val ACTIVATION = "activation"
+    const val HARDWARE_3D = "hardware_3d"
 }
 
 class MainActivity : ComponentActivity() {
@@ -56,6 +58,11 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             onAddGame = { nav.navigate(Routes.ADD_GAMES) },
                             onOpenActivation = { nav.navigate(Routes.ACTIVATION) },
+                            onOpenHardware3D = { nav.navigate(Routes.HARDWARE_3D) },
+                            onStopAllAndQuit = {
+                                gg.klyro.mapper.inject.TouchInjector.get(this@MainActivity).shutdownAll(this@MainActivity)
+                                finishAffinity()
+                            },
                             externalNotice = importedNotice.value,
                             onDismissNotice = { importedNotice.value = null },
                             onImportUri = { uri -> importFromUri(uri) },
@@ -63,7 +70,18 @@ class MainActivity : ComponentActivity() {
                     }
                     composable(Routes.ADD_GAMES) { AddGamesScreen(onBack = { nav.popBackStack() }) }
                     composable(Routes.PAIRING) { PairingScreen(onBack = { nav.popBackStack() }) }
-                    composable(Routes.ACTIVATION) { ActivationScreen(onBack = { nav.popBackStack() }, onOpenPairing = { nav.navigate(Routes.PAIRING) }) }
+                    composable(Routes.HARDWARE_3D) { HardwareVisualizerScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.ACTIVATION) {
+                        ActivationScreen(
+                            onBack = { nav.popBackStack() },
+                            onOpenPairing = { nav.navigate(Routes.PAIRING) },
+                            onOpenHardware3D = { nav.navigate(Routes.HARDWARE_3D) },
+                            onStopAllAndQuit = {
+                                gg.klyro.mapper.inject.TouchInjector.get(this@MainActivity).shutdownAll(this@MainActivity)
+                                finishAffinity()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -96,7 +114,7 @@ class MainActivity : ComponentActivity() {
             val repo = MappingRepository(this)
             val result = repo.importWithGame(rawText)
             if (result == null) {
-                val msg = tr("File rejected: this is not a Klyro config.", "Arquivo recusado: isso não é uma config do Klyro.")
+                val msg = tr("File rejected: not a Sabiq A1 / Klyro / BlueStacks config.", "Arquivo recusado: config inválida.")
                 importedNotice.value = msg
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 return
@@ -118,11 +136,11 @@ class MainActivity : ComponentActivity() {
                 val updated = gp.copy(activeId = profile.id, profiles = gp.profiles + profile)
                 repo.saveProfiles(pkg, updated)
             }
-            val msg = tr("Config '${profile.name}.krylogg' (${profile.mapping.components.size} controls) imported and activated!", "Config '${profile.name}.krylogg' (${profile.mapping.components.size} controles) importada e ativada!")
+            val msg = tr("Config '${profile.name}' (${profile.mapping.components.size} controls) imported and activated!", "Config '${profile.name}' (${profile.mapping.components.size} controles) importada e ativada!")
             importedNotice.value = msg
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         }.onFailure {
-            val msg = tr("Could not open the .krylogg file: ${it.message}", "Não foi possível abrir o arquivo .krylogg: ${it.message}")
+            val msg = tr("Could not open the config file: ${it.message}", "Não foi possível abrir o arquivo: ${it.message}")
             importedNotice.value = msg
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         }

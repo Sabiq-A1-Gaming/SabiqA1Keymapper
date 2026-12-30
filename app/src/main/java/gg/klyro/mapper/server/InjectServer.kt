@@ -25,7 +25,9 @@ import kotlin.system.exitProcess
  * Baseado nas técnicas do XtMapper (GPL-3.0) e do scrcpy (Apache-2.0).
  */
 object InjectServer {
-    const val SOCKET_NAME = "klyro_inject"
+    const val SOCKET_NAME = "sabiqa1_inject"
+    /** Loopback TCP fallback port (protected by per-launch secret token). Bypasses Android 13+ SELinux UNIX socket blocks. */
+    const val TCP_PORT = 17945
 
     // app → servidor
     const val OP_PING: Byte = 0
@@ -38,6 +40,10 @@ object InjectServer {
     const val OP_TOUCH_PASS: Byte = 7
     const val OP_IGNORE_DEVICES: Byte = 8
     const val OP_QUIT: Byte = 9
+    /** Event-driven polling control: pauses ALL periodic dumpsys calls during active gameplay (kills 1.5s stutter!). */
+    const val OP_SET_PLAYING_POLL: Byte = 10
+    const val OP_CHECK_FG: Byte = 11
+    const val OP_CHECK_IME: Byte = 12
 
     /** Ids dos toques repassados do touchscreen (separados dos ids dos controles). */
     private const val PASS_ID = 8000
@@ -47,17 +53,27 @@ object InjectServer {
     const val MSG_INPUT: Byte = 20
     const val MSG_FOREGROUND: Byte = 21
     const val MSG_FPS: Byte = 22
+    /** True when a textbox / soft keyboard (IME) is open on screen so typing & Enter work natively! */
+    const val MSG_IME: Byte = 23
 
     private lateinit var inputManager: Any
     private lateinit var injectMethod: Method
+    private var rxCount = 0
+    private var injectErrLogged = false
+
     private val pointers = PointerState { event ->
         try {
-            // Primeiro dedo de um toque novo: tira o "mouse pairando" dos aparelhos de mouse (no LDPlayer, o
-            // VirtualMouse). Com um mouse pairando, o Android recusa toques de outro aparelho.
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) clearMouseHover(event.x, event.y)
-            injectMethod.invoke(inputManager, event, 0) // 0 = assíncrono
-        } catch (e: Exception) {
-            System.err.println("falha ao injetar: ${e.message}")
+            // NOTE: Don't call clearMouseHover on every ACTION_DOWN — that added extra latency and dropped rapid multi-touches!
+            val ok = injectMethod.invoke(inputManager, event, 0) // 0 = async
+            if (ok == false && !injectErrLogged) {
+                injectErrLogged = true
+                log("[INJ-ERR] injectInputEvent returned false! Check USB Debugging (Security Settings) on Xiaomi/HyperOS or permission monitoring on Realme/Oppo.")
+            }
+        } catch (e: Throwable) {
+            if (!injectErrLogged) {
+                injectErrLogged = true
+                log("[INJ-ERR] ${e.javaClass.simpleName}: ${e.cause?.message ?: e.message}")
+            }
         }
     }
 
@@ -72,7 +88,7 @@ object InjectServer {
         }.getOrDefault(IntArray(0))
         if (!ids.contentEquals(mouseDeviceIds)) {
             mouseDeviceIds = ids
-            println("aparelhos de mouse: " + ids.joinToString())
+            log("[MOUSE-IDS] " + ids.joinToString())
         }
     }
 
@@ -94,17 +110,28 @@ object InjectServer {
     /** Identifica a instalação do app que iniciou este servidor (o app reinicia o servidor se mudar). */
     private var stamp = 0L
 
+    /** Per-launch secret token passed via args[3] to authenticate TCP loopback connections. */
+    @Volatile private var authToken = ""
+
+    private fun log(msg: String) {
+        println(msg)
+        System.out.flush()
+    }
+
     @JvmStatic
     fun main(args: Array<String>) {
         val allowedUid = args.getOrNull(0)?.toIntOrNull() ?: run {
-            System.err.println("uso: InjectServer <uid> <pasta das libs>")
+            System.err.println("usage: InjectServer <uid> <nativeLibDir> <stamp> [token]")
+            System.err.flush()
             exitProcess(2)
         }
         stamp = args.getOrNull(2)?.toLongOrNull() ?: 0L
+        authToken = args.getOrNull(3).orEmpty()
+        log("[INIT] InjectServer starting pid=${android.os.Process.myPid()} uid=${android.os.Process.myUid()} allowedUid=$allowedUid sdk=${android.os.Build.VERSION.SDK_INT}")
         args.getOrNull(1)?.let { dir ->
             runCatching { System.load("$dir/libklyroinput.so") }
-                .onSuccess { println("lib ok: $dir") }
-                .onFailure { System.err.println("lib: ${it.message}") }
+                .onSuccess { log("[OK] libklyroinput.so loaded from $dir") }
+                .onFailure { log("[WARN] libklyroinput.so failed: ${it.message}") }
         }
 
         val cls: Class<*> = try {
@@ -112,26 +139,92 @@ object InjectServer {
         } catch (_: ClassNotFoundException) {
             InputManager::class.java
         }
-        inputManager = cls.getDeclaredMethod("getInstance").invoke(null)!!
-        injectMethod = cls.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
-
-        val server = try {
-            LocalServerSocket(SOCKET_NAME)
-        } catch (e: Exception) {
-            System.err.println("socket em uso: ${e.message}")
-            exitProcess(1)
+        try {
+            inputManager = cls.getDeclaredMethod("getInstance").invoke(null)!!
+            injectMethod = cls.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+            log("[OK] InputManager ready (${cls.simpleName})")
+        } catch (t: Throwable) {
+            System.err.println("[FATAL] InputManager init failed: ${t.javaClass.simpleName}: ${t.cause?.message ?: t.message}")
+            System.err.flush()
+            exitProcess(3)
         }
+
+        var listeningAny = false
+
+        // 1) Abstract UNIX domain socket (peer UID verified)
+        val unixServer = runCatching { LocalServerSocket(SOCKET_NAME) }
+            .onSuccess {
+                listeningAny = true
+                log("[OK] UNIX socket listening: $SOCKET_NAME")
+            }
+            .onFailure {
+                log("[WARN] UNIX socket failed: ${it.javaClass.simpleName}: ${it.message}")
+            }
+            .getOrNull()
+
+        // 2) Loopback TCP socket on 127.0.0.1 (authenticated with secret token) — bypasses SELinux abstract socket blocks!
+        val tcpServer = if (authToken.isNotBlank()) {
+            runCatching {
+                java.net.ServerSocket().apply {
+                    reuseAddress = true
+                    bind(java.net.InetSocketAddress("127.0.0.1", TCP_PORT))
+                }
+            }.onSuccess {
+                listeningAny = true
+                log("[OK] TCP loopback listening: 127.0.0.1:$TCP_PORT")
+            }.onFailure {
+                log("[WARN] TCP loopback failed: ${it.javaClass.simpleName}: ${it.message}")
+            }.getOrNull()
+        } else null
+
+        if (!listeningAny) {
+            System.err.println("[FATAL] Neither UNIX nor TCP socket could bind")
+            System.err.flush()
+            exitProcess(4)
+        }
+
         thread(name = "evdev-scan", isDaemon = true) { scanLoop() }
         thread(name = "fg-watch", isDaemon = true) { foregroundWatchLoop() }
-        thread(name = "fps", isDaemon = true) { fpsLoop() }
-        println("klyro server pronto (uid $allowedUid)")
-        while (true) {
-            val socket = server.accept()
-            if (socket.peerCredentials.uid != allowedUid) {
-                runCatching { socket.close() }
-                continue
+        // FPS polling disabled: `dumpsys SurfaceFlinger --latency` every 1s stalls SurfaceFlinger during gameplay!
+        log("[READY] sabiqa1 server ready")
+
+        if (unixServer != null) {
+            thread(name = "accept-unix") {
+                while (true) {
+                    val socket = runCatching { unixServer.accept() }.getOrNull() ?: break
+                    if (socket.peerCredentials.uid != allowedUid) {
+                        runCatching { socket.close() }
+                        continue
+                    }
+                    thread(name = "client-unix") { serveStreams(socket.inputStream, socket.outputStream) { runCatching { socket.close() } } }
+                }
             }
-            thread(name = "client") { serve(socket) }
+        }
+
+        if (tcpServer != null) {
+            while (true) {
+                val sock = runCatching { tcpServer.accept() }.getOrNull() ?: break
+                thread(name = "client-tcp") {
+                    runCatching {
+                        sock.tcpNoDelay = true // CRITICAL: instant low-latency touch injection!
+                        sock.soTimeout = 3000
+                        val input = DataInputStream(sock.inputStream.buffered())
+                        val presented = input.readUTF()
+                        if (presented != authToken) {
+                            log("[WARN] Rejected TCP client (bad token)")
+                            sock.close()
+                            return@runCatching
+                        }
+                        sock.soTimeout = 0
+                        serveStreams(input, sock.outputStream) { runCatching { sock.close() } }
+                    }.onFailure {
+                        runCatching { sock.close() }
+                    }
+                }
+            }
+        } else {
+            // Keep main thread alive when running UNIX-only
+            Thread.sleep(Long.MAX_VALUE)
         }
     }
 
@@ -141,12 +234,12 @@ object InjectServer {
             runCatching {
                 val found = scanEvdevDevices()
                 if (found.map { it.path }.toSet() != synchronized(readers) { readers.keys.toSet() }) {
-                    println("dispositivos: " + found.joinToString { "${it.name} (${it.path}${if (it.isKeyboard) " teclado" else ""}${if (it.isMouse) " mouse" else ""})" })
+                    log("[DEV] " + found.joinToString { "${it.name} (${it.path}${if (it.isKeyboard) " K" else ""}${if (it.isMouse) " M" else ""})" })
                 }
                 synchronized(readers) {
                     found.forEach { dev ->
                         if (dev.path !in readers) {
-                            readers[dev.path] = EvdevReader(dev, ::onInput).also {
+                            readers[dev.path] = EvdevReader(dev, ::onInput, onLog = ::log).also {
                                 it.start()
                                 if (dev.isMouse && mouseGrabbed) it.grab(true)
                             }
@@ -159,39 +252,86 @@ object InjectServer {
                 // Touch que apareceu (ou abriu) depois do pedido de repasse.
                 if (passOn) setTouchPass(true, passW, passH)
             }
-            Thread.sleep(2000)
+            val hasOpen = synchronized(readers) { readers.isNotEmpty() }
+            Thread.sleep(if (hasOpen) 15000L else 3000L)
         }
     }
 
     @Volatile private var lastForegroundPkg = ""
+    @Volatile private var lastImeShown = false
+    @Volatile private var activePlay = false
+    @Volatile private var pendingFgCheck = false
+    @Volatile private var pendingImeCheck = false
+    private val watchLock = Object()
+    private val pkgRegex = Regex("""(?:mCurrentFocus|mFocusedApp|topResumedActivity|ResumedActivity)[^\n]*?\s([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)/""")
+
+    private fun wakeWatch(fg: Boolean = false, ime: Boolean = false) {
+        if (fg) pendingFgCheck = true
+        if (ime) pendingImeCheck = true
+        synchronized(watchLock) { watchLock.notifyAll() }
+    }
+
+    private fun checkForegroundOnce(out: DataOutputStream) {
+        // Android 10+: "displays"; Android 9 (ex.: BlueStacks) só mostra o foco em "windows".
+        var text = sh("dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp'")
+        if (pkgRegex.find(text) == null) text = sh("dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp'")
+        val pkg = pkgRegex.find(text)?.groupValues?.getOrNull(1).orEmpty()
+        if (pkg.isNotEmpty() && pkg != lastForegroundPkg) {
+            lastForegroundPkg = pkg
+            synchronized(writeLock) {
+                out.writeByte(MSG_FOREGROUND.toInt())
+                out.writeUTF(pkg)
+                out.flush()
+            }
+        }
+    }
+
+    private fun checkImeOnce(out: DataOutputStream) {
+        val imeDump = sh("dumpsys input_method | grep -m 2 -E 'mInputShown=|mIsInputViewShown='")
+        val imeShown = imeDump.contains("mInputShown=true") || imeDump.contains("mIsInputViewShown=true")
+        if (imeShown != lastImeShown) {
+            lastImeShown = imeShown
+            synchronized(writeLock) {
+                out.writeByte(MSG_IME.toInt())
+                out.writeByte(if (imeShown) 1 else 0)
+                out.flush()
+            }
+        }
+    }
 
     /**
-     * Verifica qual app está em primeiro plano (visível na tela) a cada 750ms via permissão de shell
-     * e avisa o app para esconder os controles quando o usuário sair do jogo!
+     * EVENT-DRIVEN foreground & IME monitor — ZERO periodic `dumpsys` calls during active gameplay!
+     * Eliminates the recurring ~1.5s `WindowManagerGlobalLock` micro-freeze completely:
+     * - While `activePlay == true` and IME is closed: sleeps peacefully (0 CPU, 0 system_server locks!).
+     * - Runs ONE instant foreground check only when woken by `OP_CHECK_FG` (e.g. window focus lost).
+     * - Runs ONE instant IME check only when woken by `OP_CHECK_IME` (e.g. after clicking in Unlocked Mode).
+     * - Only polls IME every 500ms while a textbox keyboard IS actually open, stopping the instant it closes.
      */
     private fun foregroundWatchLoop() {
-        val pkgRegex = Regex("""(?:mCurrentFocus|mFocusedApp|topResumedActivity|ResumedActivity)[^\n]*?\s([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)/""")
         while (true) {
             runCatching {
                 val out = client
-                if (out != null) {
-                    // Android 10+: "displays"; Android 9 (ex.: BlueStacks) só mostra o foco em "windows".
-                    var text = sh("dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp'")
-                    if (pkgRegex.find(text) == null) text = sh("dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp'")
-                    val pkg = pkgRegex.find(text)?.groupValues?.getOrNull(1).orEmpty()
-                    if (pkg.isNotEmpty() && pkg != lastForegroundPkg) {
-                        lastForegroundPkg = pkg
-                        synchronized(writeLock) {
-                            out.writeByte(MSG_FOREGROUND.toInt())
-                            out.writeUTF(pkg)
-                            out.flush()
-                        }
-                    }
-                } else {
+                if (out == null) {
                     lastForegroundPkg = ""
+                    lastImeShown = false
+                    synchronized(watchLock) { watchLock.wait(1000L) }
+                    return@runCatching
+                }
+                val doFg = pendingFgCheck || (!activePlay && !lastImeShown)
+                val doIme = pendingImeCheck || lastImeShown
+                pendingFgCheck = false
+                pendingImeCheck = false
+                if (doFg) checkForegroundOnce(out)
+                if (doIme) checkImeOnce(out)
+                val waitMs = when {
+                    lastImeShown -> 500L       // Keyboard open -> detect close fast
+                    activePlay -> 30_000L      // Actively playing -> ZERO periodic dumpsys stalls!
+                    else -> 1_000L             // Outside game / menu open -> fast return to game!
+                }
+                synchronized(watchLock) {
+                    if (!pendingFgCheck && !pendingImeCheck) watchLock.wait(waitMs)
                 }
             }
-            Thread.sleep(750)
         }
     }
 
@@ -336,6 +476,11 @@ object InjectServer {
         }
         // Ignora códigos de touchscreen (ex.: BTN_TOUCH = 330) que não são teclas de teclado nem botões de mouse
         if (type == Evdev.EV_KEY && code >= 0x118) return
+        // Avoid flooding 1000Hz EV_REL X/Y packets over IPC when Unlocked (PointerCapture handles cursor!).
+        // Always keep REL_WHEEL, keys, and mouse buttons flowing at full speed.
+        if (type == Evdev.EV_REL && code != Evdev.REL_WHEEL && !mouseGrabbed) return
+        rxCount++
+        if (rxCount == 1) log("[RX] First raw input received: type=$type code=$code val=$value dev=${dev.name}")
         val out = client ?: return
         try {
             synchronized(writeLock) {
@@ -359,7 +504,9 @@ object InjectServer {
         val now = android.os.SystemClock.uptimeMillis()
         val props = arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_MOUSE })
         val coords = arrayOf(android.view.MotionEvent.PointerCoords().apply { this.x = x; this.y = y })
-        for (action in intArrayOf(android.view.MotionEvent.ACTION_HOVER_ENTER, android.view.MotionEvent.ACTION_HOVER_MOVE, android.view.MotionEvent.ACTION_HOVER_EXIT)) {
+        // Keep the hardware mouse cursor visible on unlock (do NOT emit ACTION_HOVER_EXIT here —
+        // clearMouseHover() runs cleanly when Look Mode is turned back ON).
+        for (action in intArrayOf(android.view.MotionEvent.ACTION_HOVER_ENTER, android.view.MotionEvent.ACTION_HOVER_MOVE)) {
             val ev = android.view.MotionEvent.obtain(now, now, action, 1, props, coords, 0, 0, 1f, 1f, -2, 0, android.view.InputDevice.SOURCE_MOUSE, 0)
             try {
                 injectMethod.invoke(inputManager, ev, 0)
@@ -383,11 +530,11 @@ object InjectServer {
         }
     }
 
-    private fun serve(socket: LocalSocket) {
-        val output = DataOutputStream(socket.outputStream.buffered())
+    private fun serveStreams(rawIn: java.io.InputStream, rawOut: java.io.OutputStream, closeFn: () -> Unit) {
+        val output = DataOutputStream(rawOut.buffered())
         client = output
         try {
-            val input = DataInputStream(socket.inputStream.buffered())
+            val input = if (rawIn is DataInputStream) rawIn else DataInputStream(rawIn.buffered())
             while (true) {
                 when (input.readByte()) {
                     OP_PING -> synchronized(writeLock) { output.writeByte(MSG_PONG.toInt()); output.writeLong(stamp); output.flush() }
@@ -395,13 +542,22 @@ object InjectServer {
                     OP_MOVE -> pointers.move(input.readInt(), input.readFloat(), input.readFloat())
                     OP_UP -> pointers.up(input.readInt())
                     OP_RELEASE_ALL -> pointers.releaseAll()
-                    OP_GRAB_MOUSE -> setMouseGrab(input.readByte().toInt() != 0)
+                    OP_GRAB_MOUSE -> {
+                        val on = input.readByte().toInt() != 0
+                        setMouseGrab(on)
+                        if (on) clearMouseHover(0f, 0f)
+                    }
                     OP_CURSOR -> moveCursor(input.readFloat(), input.readFloat())
                     OP_TOUCH_PASS -> setTouchPass(input.readByte().toInt() != 0, input.readFloat(), input.readFloat())
                     OP_IGNORE_DEVICES -> {
                         ignoredNames = input.readUTF().split('\n').filter { it.isNotBlank() }.toSet()
-                        println("aparelhos ignorados: " + ignoredNames.joinToString())
                     }
+                    OP_SET_PLAYING_POLL -> {
+                        activePlay = input.readByte().toInt() != 0
+                        wakeWatch(fg = false, ime = false)
+                    }
+                    OP_CHECK_FG -> wakeWatch(fg = true, ime = false)
+                    OP_CHECK_IME -> wakeWatch(fg = false, ime = true)
                     OP_QUIT -> {
                         pointers.releaseAll()
                         setMouseGrab(false)
@@ -410,12 +566,11 @@ object InjectServer {
                 }
             }
         } catch (_: Exception) {
-            // App desconectou: solta os dedos e o mouse para nada ficar "preso".
             pointers.releaseAll()
             setMouseGrab(false)
         } finally {
             if (client === output) client = null
-            runCatching { socket.close() }
+            closeFn()
         }
     }
 }

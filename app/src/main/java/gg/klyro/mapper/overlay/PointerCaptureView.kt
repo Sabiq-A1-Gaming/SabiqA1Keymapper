@@ -125,6 +125,8 @@ class PointerCaptureView(
             MotionEvent.BUTTON_PRIMARY to MouseButton.Left,
             MotionEvent.BUTTON_SECONDARY to MouseButton.Right,
             MotionEvent.BUTTON_TERTIARY to MouseButton.Middle,
+            MotionEvent.BUTTON_BACK to MouseButton.Side1,
+            MotionEvent.BUTTON_FORWARD to MouseButton.Side2,
         )
         for ((mask, btn) in checks) {
             if (changed and mask != 0) {
@@ -147,6 +149,8 @@ class PointerCaptureView(
         MotionEvent.BUTTON_PRIMARY -> MouseButton.Left
         MotionEvent.BUTTON_SECONDARY -> MouseButton.Right
         MotionEvent.BUTTON_TERTIARY -> MouseButton.Middle
+        MotionEvent.BUTTON_BACK -> MouseButton.Side1
+        MotionEvent.BUTTON_FORWARD -> MouseButton.Side2
         else -> null
     }
 }

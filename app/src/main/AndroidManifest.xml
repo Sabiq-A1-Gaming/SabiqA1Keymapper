@@ -23,6 +23,7 @@
 
     <application
         android:name=".KlyroApp"
+        android:hardwareAccelerated="true"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -42,11 +43,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Configs .krylogg: tocar no arquivo (ou num link klyro://) abre o app e importa sozinho. -->
+            <!-- Configs (.sabiqcfg, .krylogg, BlueStacks .cfg) or sabiqa1:// links open and import directly. -->
             <intent-filter android:label="@string/import_config">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sabiqa1" />
                 <data android:scheme="klyro" />
             </intent-filter>
 
@@ -58,10 +60,12 @@
                 <data android:scheme="content" />
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\.sabiqcfg" />
                 <data android:pathPattern=".*\.krylogg" />
-                <data android:pathPattern=".*\..*\.krylogg" />
-                <data android:pathPattern=".*\..*\..*\.krylogg" />
+                <data android:pathPattern=".*\.cfg" />
+                <data android:pathSuffix=".sabiqcfg" />
                 <data android:pathSuffix=".krylogg" />
+                <data android:pathSuffix=".cfg" />
             </intent-filter>
 
             <intent-filter android:label="@string/import_config">

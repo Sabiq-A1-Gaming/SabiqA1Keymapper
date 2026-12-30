@@ -22,11 +22,11 @@
     <string name="act_shizuku_running">Start Shizuku</string>
     <string name="act_shizuku_running_note">Via Wireless debugging or root.</string>
     <string name="act_shizuku_open">Open</string>
-    <string name="act_shizuku_permission">Allow Klyro</string>
+    <string name="act_shizuku_permission">Allow Sabiq A1 Keymapper</string>
     <string name="act_shizuku_authorize">Allow</string>
     <string name="act_start_service">Start the service</string>
     <string name="act_start">Start</string>
-    <string name="act_wireless_pair">Pair with Klyro</string>
+    <string name="act_wireless_pair">Pair with Sabiq A1</string>
     <string name="act_wireless_note">For those not using Shizuku (Android 11+).</string>
     <string name="act_wireless_open">Pair</string>
 
@@ -79,7 +79,7 @@
     <string name="profile_import">Import (paste)</string>
     <string name="profile_delete">Delete profile</string>
     <string name="profile_exported">Profile copied: paste it wherever you want to save or share it</string>
-    <string name="profile_import_invalid">The clipboard does not contain a Klyro profile</string>
+    <string name="profile_import_invalid">The clipboard does not contain a valid config</string>
     <string name="profile_imported">Profile \"%1$s\" imported</string>
 
     <!-- overlay -->
@@ -97,6 +97,8 @@
     <string name="type_unlock">Unlock mouse</string>
     <string name="type_layer">Layer switch</string>
     <string name="type_wheel_cycle">Wheel cycle</string>
+    <string name="type_wheel_reset">Slot 1 reset</string>
+    <string name="type_macro">Macro (BG-Safe)</string>
     <string name="panel_unlock_key">Key that locks/unlocks the mouse</string>
     <string name="panel_unlock_hint">Press this key in the game to lock the mouse (aim) or unlock it. When it unlocks, the cursor appears where this control is.</string>
     <string name="overlay_lock_mouse_nokey">Lock mouse</string>

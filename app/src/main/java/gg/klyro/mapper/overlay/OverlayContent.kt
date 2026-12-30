@@ -1,5 +1,6 @@
 package gg.klyro.mapper.overlay
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.heightIn
 import gg.klyro.mapper.ui.tr
 import androidx.compose.ui.layout.ContentScale
@@ -70,19 +71,50 @@ private val SheetTextMuted = KlyroColors.TextMuted
 private val SheetGreen = KlyroColors.Green
 private val SheetRed = KlyroColors.Red
 
-/** Botão flutuante: o mascote do Klyro espiando da borda esquerda. Toque abre o menu, arrastar move na vertical. */
+/**
+ * Invisible compact swipe-UP-ONLY touch target flush at bottom-center.
+ * Live interactive drag follows your finger pixel-for-pixel (drag halfway = overlay opens halfway!).
+ */
 @Composable
-fun KlyroBubble(onTap: () -> Unit, onDragY: (Float) -> Unit) {
-    Image(
-        painter = painterResource(R.drawable.klyro_peek),
-        contentDescription = stringResource(R.string.app_name),
-        contentScale = ContentScale.Fit,
+fun BottomGlowHandle(
+    onDragProgress: (Float) -> Unit,
+    onDragEnd: (Float) -> Unit,
+) {
+    val totalDragY = androidx.compose.runtime.remember { floatArrayOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val fullDist = (190f * density).coerceAtLeast(180f)
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures { onTap() } }
-            .pointerInput(Unit) { detectVerticalDragGestures { change, dy -> change.consume(); onDragY(dy) } },
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        totalDragY[0] = 0f
+                    },
+                    onDragEnd = {
+                        val p = (-totalDragY[0] / fullDist).coerceIn(0f, 1f)
+                        totalDragY[0] = 0f
+                        onDragEnd(p)
+                    },
+                    onDragCancel = {
+                        totalDragY[0] = 0f
+                        onDragEnd(0f)
+                    },
+                ) { change, dy ->
+                    change.consume()
+                    totalDragY[0] += dy
+                    val p = (-totalDragY[0] / fullDist).coerceIn(0f, 1f)
+                    onDragProgress(p)
+                }
+            },
     )
 }
+
+/** Legacy alias kept for compatibility. */
+@Composable
+fun KlyroBubble(onTap: () -> Unit, onDragY: (Float) -> Unit) =
+    BottomGlowHandle(onDragProgress = { if (it > 0.12f) onTap() }, onDragEnd = { if (it > 0.25f) onTap() })
 
 data class SheetState(
     val controlsOn: Boolean,
@@ -92,6 +124,11 @@ data class SheetState(
     val buttonCount: Int,
     val profiles: GameProfiles?,
     val devices: InputSummary,
+    val lastKey: String = "",
+    val focusOk: Boolean = false,
+    val captureOk: Boolean = false,
+    val keyCount: Int = 0,
+    val moveCount: Int = 0,
 )
 
 /**
@@ -111,6 +148,14 @@ fun OverlaySheet(
     onShowStats: (Boolean) -> Unit,
     onStatsStyle: (Int) -> Unit,
     onSensitivity: (Float) -> Unit,
+    onCursorSpeed: (Float) -> Unit = {},
+    onSmoothCursor: (Boolean) -> Unit = {},
+    onBottomBarEnabled: (Boolean) -> Unit = {},
+    onHandleEdge: (Int) -> Unit = {},
+    onStreamerHud: (Boolean) -> Unit = {},
+    onMoveStreamerHud: () -> Unit = {},
+    onSetCursorStyle: (Int) -> Unit = {},
+    onCycleCursorStyle: () -> Unit = {},
     onLock: () -> Unit,
     onStartInjector: () -> Unit,
     onEdit: () -> Unit,
@@ -119,6 +164,8 @@ fun OverlaySheet(
 ) {
     val context = LocalContext.current
     val touch by remember { TouchInjector.get(context) }.status.collectAsStateWithLifecycle()
+    val rxCount by remember { TouchInjector.get(context) }.rawRxCount.collectAsStateWithLifecycle()
+    val txCount by remember { TouchInjector.get(context) }.injectTxCount.collectAsStateWithLifecycle()
     val touchReady = touch.ready
     val gameName = remember(gamePackage) {
         gamePackage?.let { pkg ->
@@ -130,52 +177,123 @@ fun OverlaySheet(
     } ?: state.profiles?.active?.mapping?.components?.firstOrNull {
         it.type == MappingType.MouseUnlock && it.binding.isSet
     }
-    val lockKey = aim?.binding?.takeIf { it.isSet }?.label() ?: "Ctrl"
+    val globalLock = gg.klyro.mapper.mapping.Hotkeys.lockKey
+    val lockKey = if (globalLock != 0) gg.klyro.mapper.mapping.keyLabel(globalLock)
+    else aim?.binding?.takeIf { it.isSet }?.label() ?: "Ctrl"
 
     val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 16).dp
+    val maxW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16).dp.coerceAtMost(640.dp)
+    val closeDrag = remember { floatArrayOf(0f) }
+    val closeTriggered = remember { booleanArrayOf(false) }
+
+    val swipeDownModifier = Modifier.pointerInput(Unit) {
+        detectVerticalDragGestures(
+            onDragStart = {
+                closeDrag[0] = 0f
+                closeTriggered[0] = false
+            },
+            onDragEnd = {
+                closeDrag[0] = 0f
+                closeTriggered[0] = false
+            },
+            onDragCancel = {
+                closeDrag[0] = 0f
+                closeTriggered[0] = false
+            },
+        ) { change, dy ->
+            change.consume()
+            closeDrag[0] += dy
+            if (!closeTriggered[0] && closeDrag[0] > 24f) {
+                closeTriggered[0] = true
+                onClose()
+            }
+        }
+    }
+
+    // Wide, ultra-compact landscape card: fits 100% on screen with ZERO top cutoff or scrolling!
     Surface(
-        modifier = Modifier.width(340.dp),
+        modifier = Modifier.width(maxW),
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFA121722),
+        color = Color(0xFF101520),
         contentColor = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFFFD60A).copy(alpha = 0.25f)),
     ) {
         Column(
             Modifier
                 .heightIn(max = maxH)
                 .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            // Logo, jogo, status e fechar
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Swipe-down grabber handle (ALWAYS visible at top — swipe down anywhere on handle/header to close!)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .then(swipeDownModifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .width(48.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFFFD60A).copy(alpha = 0.78f)),
+                )
+            }
+            // Header: Logo, game title, live telemetry, close X
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(swipeDownModifier),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Image(
                     painter = painterResource(R.drawable.klyro_logo),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)),
+                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
                         gameName ?: stringResource(R.string.overlay_controls_title),
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        (if (touchReady) tr("Active", "Ativo") else tr("Inactive", "Inativo")) + " · " +
-                            (if (state.devices.hasKeyboard) tr("Keyboard OK", "Teclado OK") else tr("No keyboard", "Sem teclado")) +
-                            " · " + (if (state.devices.hasMouse) "Mouse OK" else tr("No mouse", "Sem mouse")),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = SheetTextMuted,
+                        (if (state.controlsOn) "ON" else "PAUSED") +
+                            " · RX:$rxCount TX:$txCount K:${state.keyCount} M:${state.moveCount}" +
+                            " · F:${if (state.focusOk) "OK" else "NO"} C:${if (state.captureOk) "ON" else "OFF"}" +
+                            " · B:${if (state.settings.bottomBarEnabled) "1" else "0"}E${state.settings.handleEdge}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                        color = if (state.captureOk) Color(0xFF38BDF8) else Color(0xFFFACC15),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    stringResource(R.string.overlay_stop),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = SheetRed,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xFF281317))
+                        .clickable(onClick = onStop)
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                )
                 Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose),
+                    Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.close_24px), stringResource(R.string.close), tint = Color.White, modifier = Modifier.size(15.dp))
+                    Icon(painterResource(R.drawable.close_24px), stringResource(R.string.close), tint = Color.White, modifier = Modifier.size(14.dp))
                 }
             }
 
@@ -186,7 +304,7 @@ fun OverlaySheet(
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF281317))
                         .clickable(onClick = onStartInjector)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(tr("Service stopped", "Serviço parado"), style = MaterialTheme.typography.labelSmall, color = SheetRed)
@@ -194,62 +312,85 @@ fun OverlaySheet(
                 }
             }
 
-            // Editar e Mira
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                MiniAction(R.drawable.ic_stat_klyro, tr("Edit HUD", "Editar HUD"), highlighted = true, onClick = onEdit, modifier = Modifier.weight(1f))
-                MiniAction(R.drawable.gi_unlock, tr("Aim ($lockKey)", "Mira ($lockKey)"), highlighted = state.locked, onClick = onLock, modifier = Modifier.weight(1f))
-            }
-
-            // Perfis
-            state.profiles?.let { gp ->
-                if (gp.profiles.size > 1) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        gp.profiles.forEach { p ->
-                            MiniChip(p.name, p.id == gp.activeId) { onProfile(p.id) }
+            // 2-column compact landscape body (ZERO vertical clipping!)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // LEFT COLUMN: Crisp readable controls — ZERO `...` truncation on any phone width!
+                Column(Modifier.weight(1.18f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        MiniAction(R.drawable.ic_stat_klyro, tr("Edit HUD", "Editar"), highlighted = true, onClick = onEdit, modifier = Modifier.weight(1f))
+                        MiniAction(
+                            R.drawable.gi_unlock,
+                            if (state.locked) tr("Unlock ($lockKey)", "Soltar ($lockKey)") else tr("Look ($lockKey)", "Mira ($lockKey)"),
+                            highlighted = state.locked,
+                            onClick = onLock,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                        MiniChip(tr("Controls", "Controles"), state.controlsOn, Modifier.weight(1f)) { onControlsOn(!state.controlsOn) }
+                        MiniChip(tr("Buttons", "Botões"), state.showControls, Modifier.weight(1f)) { onShowControls(!state.showControls) }
+                        MiniChip(tr("Status", "Status"), state.settings.showStats, Modifier.weight(1f)) { onShowStats(!state.settings.showStats) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                        MiniChip(
+                            if (state.settings.streamerHudEnabled) tr("Keys: ON", "Teclas: ON") else tr("Keys: OFF", "Teclas: OFF"),
+                            state.settings.streamerHudEnabled,
+                            Modifier.weight(1f),
+                        ) { onStreamerHud(!state.settings.streamerHudEnabled) }
+                        if (state.settings.streamerHudEnabled) {
+                            MiniChip(tr("Move Keys", "Mover"), false, Modifier.weight(1f)) { onMoveStreamerHud() }
+                        }
+                    }
+                    // Direct Cursor Style row — crisp short names, zero `...`!
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("Black", "Win", "Cross", "Gold").forEachIndexed { idx, label ->
+                            MiniChip(label, state.settings.cursorStyle == idx, Modifier.weight(1f)) { onSetCursorStyle(idx) }
+                        }
+                    }
+                    if (state.settings.bottomBarEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(
+                                tr("Bottom", "Baixo"), tr("Top", "Topo"), tr("Left", "Esq"), tr("Right", "Dir"),
+                            ).forEachIndexed { idx, label ->
+                                MiniChip(label, state.settings.handleEdge == idx, Modifier.weight(1f)) { onHandleEdge(idx) }
+                            }
+                        }
+                    }
+                    if (state.settings.showStats) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(
+                                tr("Side", "Lado"), tr("Top", "Topo"), tr("L", "E"), tr("R", "D"), tr("Btm", "Bx"),
+                            ).forEachIndexed { i, name ->
+                                MiniChip(name, state.settings.statsStyle == i, Modifier.weight(1f)) { onStatsStyle(i) }
+                            }
+                        }
+                    }
+                    state.profiles?.let { gp ->
+                        if (gp.profiles.size > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                gp.profiles.forEach { p ->
+                                    MiniChip(p.name, p.id == gp.activeId) { onProfile(p.id) }
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            // Chaves
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                MiniChip(tr("Controls", "Controles"), state.controlsOn, Modifier.weight(1f)) { onControlsOn(!state.controlsOn) }
-                MiniChip(tr("Buttons", "Botões"), state.showControls, Modifier.weight(1f)) { onShowControls(!state.showControls) }
-                MiniChip("FPS", state.settings.showStats, Modifier.weight(1f)) { onShowStats(!state.settings.showStats) }
-            }
-
-            val sliderColors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = KlyroColors.Blue,
-                inactiveTrackColor = SheetCardElevated,
-            )
-            if (state.settings.showStats) {
-                Text(tr("Status position", "Posição do status"), style = MaterialTheme.typography.labelSmall, color = SheetTextMuted)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(
-                        tr("Split", "Lados"), tr("Top", "Topo"), tr("Left", "Esq."), tr("Right", "Dir."), tr("Bottom", "Baixo"),
-                    ).forEachIndexed { i, name ->
-                        MiniChip(name, state.settings.statsStyle == i, Modifier.weight(1f)) { onStatsStyle(i) }
-                    }
+                // RIGHT COLUMN: Compact Sliders
+                val sliderColors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = KlyroColors.Blue,
+                    inactiveTrackColor = SheetCardElevated,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MiniSlider(tr("Opacity", "Opacidade"), "${(state.settings.opacity * 100).toInt()}%", state.settings.opacity, 0f..1f, onOpacity, sliderColors)
+                    MiniSlider(tr("Aim speed", "Vel. mira"), "%.2f".format(state.settings.mouseSensitivity), state.settings.mouseSensitivity, 0.2f..4f, onSensitivity, sliderColors)
+                    MiniSlider(tr("Cursor speed", "Vel. cursor"), "%.2fx".format(state.settings.cursorSpeed), state.settings.cursorSpeed, 0.5f..4f, onCursorSpeed, sliderColors)
                 }
             }
-            MiniSlider(tr("Opacity", "Opacidade"), "${(state.settings.opacity * 100).toInt()}%", state.settings.opacity, 0f..1f, onOpacity, sliderColors)
-            MiniSlider(tr("Aim speed", "Velocidade da mira"), "%.2f".format(state.settings.mouseSensitivity), state.settings.mouseSensitivity, 0.2f..4f, onSensitivity, sliderColors)
-
-            Text(
-                stringResource(R.string.overlay_stop),
-                style = MaterialTheme.typography.labelSmall,
-                color = SheetRed,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onStop)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
         }
     }
 }
@@ -267,7 +408,14 @@ private fun MiniAction(icon: Int, text: String, highlighted: Boolean, onClick: (
     ) {
         Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(5.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -276,12 +424,19 @@ private fun MiniChip(text: String, on: Boolean, modifier: Modifier = Modifier, o
     Box(
         modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (on) Color.White else Color.White.copy(alpha = 0.06f))
+            .background(if (on) Color.White else Color.White.copy(alpha = 0.08f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF121722) else SheetTextMuted, maxLines = 1)
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            fontWeight = FontWeight.Bold,
+            color = if (on) Color(0xFF121722) else SheetTextMuted,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

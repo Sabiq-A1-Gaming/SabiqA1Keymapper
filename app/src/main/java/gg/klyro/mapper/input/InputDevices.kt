@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** Um teclado ou mouse que o Android reconheceu como dispositivo de entrada. */
+/** A physical keyboard or mouse recognized by Android. */
 data class ConnectedDevice(
     val id: Int,
     val name: String,
@@ -16,18 +16,18 @@ data class ConnectedDevice(
     val isMouse: Boolean,
     val isExternal: Boolean,
 ) {
-    /** Nome limpo e minimalista para exibir na UI (sem nomes internos do kernel/emulador como VirtualMouse ou AT Translated). */
+    /** Clean display name for UI. */
     val cleanName: String
         get() = when {
-            name.contains("VirtualMouse", ignoreCase = true) -> "Mouse Gamer"
-            name.contains("ImExPS/2", ignoreCase = true) -> "Mouse USB / PC"
-            name.contains("AT Translated", ignoreCase = true) -> "Teclado Padrão"
-            name.equals("input", ignoreCase = true) -> if (isMouse) "Mouse" else "Teclado"
+            name.contains("VirtualMouse", ignoreCase = true) -> "Gaming Mouse"
+            name.contains("ImExPS/2", ignoreCase = true) -> "USB / PC Mouse"
+            name.contains("AT Translated", ignoreCase = true) -> "Standard Keyboard"
+            name.equals("input", ignoreCase = true) -> if (isMouse) "Mouse" else "Keyboard"
             else -> name
         }
 }
 
-/** Resumo do que está conectado agora. */
+/** Summary of currently connected keyboards and mice. */
 data class InputSummary(val devices: List<ConnectedDevice> = emptyList()) {
     val keyboards get() = devices.filter { it.isKeyboard }
     val mice get() = devices.filter { it.isMouse }
@@ -36,9 +36,7 @@ data class InputSummary(val devices: List<ConnectedDevice> = emptyList()) {
 }
 
 /**
- * Teclados e mouses reconhecidos pelo Android (USB/OTG, Bluetooth ou do emulador), atualizado sempre
- * que um dispositivo entra ou sai. Usa só as APIs de entrada do Android: um cabo conectado não conta,
- * só conta o que o sistema registrou como teclado alfabético ou mouse.
+ * Monitors USB/OTG and Bluetooth keyboards and mice recognized by Android.
  */
 fun inputSummary(context: Context): Flow<InputSummary> = callbackFlow<InputSummary> {
     val im = context.getSystemService(InputManager::class.java)
@@ -53,8 +51,7 @@ fun inputSummary(context: Context): Flow<InputSummary> = callbackFlow<InputSumma
             if (!keyboard && !mouse) return@mapNotNull null
             ConnectedDevice(id, d.name, keyboard, mouse, d.isExternal)
         }.toMutableList()
-        // Quando o PointerCapture está ativo (ex.: LDPlayer / BlueStacks), o InputReader reconfigura o mouse como
-        // "VirtualMouse" e remove temporariamente o SOURCE_MOUSE da lista pública do InputManager.
+        // While PointerCapture is active, Android may temporarily hide SOURCE_MOUSE from InputManager.
         if (list.none { it.isMouse }) {
             val hasMouseInProc = runCatching {
                 java.io.File("/proc/bus/input/devices").readText().contains("mouse", ignoreCase = true)

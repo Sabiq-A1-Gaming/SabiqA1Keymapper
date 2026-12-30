@@ -22,12 +22,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-/** Estado da conexão ADB com o próprio aparelho (depuração sem fio). */
+/** State of the built-in Wireless Debugging ADB connection (no Shizuku required). */
 enum class AdbStatus { Disconnected, Connecting, Connected, PairingRequired }
 
 /**
- * Conexão ADB do app. É um singleton do processo,
- * então a tela, o overlay e a notificação de pareamento falam com a mesma conexão.
+ * Singleton ADB repository for built-in Wireless Debugging (Android 11+ or TCP port 5555).
  */
 class AdbRepository private constructor(private val context: Context) {
 
@@ -39,41 +38,94 @@ class AdbRepository private constructor(private val context: Context) {
     private val _status = MutableStateFlow(AdbStatus.Disconnected)
     val status: StateFlow<AdbStatus> = _status.asStateFlow()
 
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
     private val _shellOutput = MutableStateFlow("")
     val shellOutput: StateFlow<String> = _shellOutput.asStateFlow()
 
-    /** Tenta conectar sozinho: depuração sem fio já pareada (Android 11+) e, se não der, a porta 5555. */
-    fun autoConnect() {
-        if (_status.value == AdbStatus.Connected || _status.value == AdbStatus.Connecting) return
-        scope.launch {
-            _status.value = AdbStatus.Connecting
-            _status.value = try {
-                var connected = false
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    connected = try {
-                        manager.autoConnect(context, 5_000)
-                    } catch (e: AdbPairingRequiredException) {
-                        _status.value = AdbStatus.PairingRequired
-                        return@launch
-                    } catch (t: Throwable) {
-                        Log.w(TAG, "autoConnect", t)
-                        false
-                    }
-                }
-                if (!connected) connected = runCatching { manager.connect(5555) }.getOrDefault(false)
-                if (connected) AdbStatus.Connected else AdbStatus.Disconnected
-            } catch (t: Throwable) {
-                Log.w(TAG, "autoConnect", t)
-                AdbStatus.Disconnected
-            }
+    /** Syncs [_status] with the actual underlying libadb socket state (fixes stale green checkmark!). */
+    fun refreshStatus() {
+        if (_status.value == AdbStatus.Connected && !isReallyConnected()) {
+            _status.value = AdbStatus.Disconnected
+            _lastError.value = "Wireless Debugging connection dropped. Tap Pair or Start to reconnect."
         }
     }
 
-    fun connect(port: Int) = scope.launch {
+    private fun isReallyConnected(): Boolean =
+        runCatching { manager.isConnected }.getOrDefault(false)
+
+    /** Guarantees an active libadb TLS connection before opening a shell stream. */
+    fun ensureConnected(timeoutMs: Long = 6_000L): Boolean {
+        if (isReallyConnected()) {
+            if (_status.value != AdbStatus.Connected) _status.value = AdbStatus.Connected
+            return true
+        }
         _status.value = AdbStatus.Connecting
-        val ok = runCatching { manager.connect(AndroidUtils.getHostIpAddress(context), port) }
-            .onFailure { Log.w(TAG, "connect", it) }
-            .getOrDefault(false)
+        val ok = try {
+            var connected = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                connected = try {
+                    manager.autoConnect(context, timeoutMs)
+                } catch (e: AdbPairingRequiredException) {
+                    _lastError.value = "Pairing required. Tap Pair to enter your 6-digit code."
+                    _status.value = AdbStatus.PairingRequired
+                    return false
+                } catch (t: Throwable) {
+                    Log.w(TAG, "ensureConnected autoConnect", t)
+                    _lastError.value = "${t.javaClass.simpleName}: ${t.message}"
+                    false
+                }
+            }
+            if (!connected) connected = runCatching { manager.connect("127.0.0.1", 5555) }.getOrDefault(false)
+            if (!connected) connected = runCatching { manager.connect(5555) }.getOrDefault(false)
+            connected
+        } catch (t: Throwable) {
+            Log.w(TAG, "ensureConnected", t)
+            _lastError.value = "${t.javaClass.simpleName}: ${t.message}"
+            false
+        }
+        if (ok && isReallyConnected()) {
+            _lastError.value = null
+            _status.value = AdbStatus.Connected
+            return true
+        }
+        _status.value = AdbStatus.Disconnected
+        if (_lastError.value.isNullOrBlank()) {
+            _lastError.value = "Could not connect. Keep Wireless Debugging ON and tap Pair again."
+        }
+        return false
+    }
+
+    /** Automatically connects to already-paired Wireless Debugging (Android 11+) or port 5555. */
+    fun autoConnect() {
+        if (_status.value == AdbStatus.Connecting) return
+        if (_status.value == AdbStatus.Connected && isReallyConnected()) return
+        scope.launch {
+            ensureConnected(6_000L)
+        }
+    }
+
+    /** Connects directly to a specific port (tries host IP first, then 127.0.0.1). */
+    fun connect(port: Int, host: String? = null) = scope.launch {
+        _status.value = AdbStatus.Connecting
+        _lastError.value = null
+        val candidates = buildList {
+            if (!host.isNullOrBlank()) add(host.trim())
+            runCatching { AndroidUtils.getHostIpAddress(context) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
+            add("127.0.0.1")
+        }.distinct()
+        var ok = false
+        for (ip in candidates) {
+            ok = runCatching { manager.connect(ip, port) }
+                .onFailure {
+                    Log.w(TAG, "connect $ip:$port", it)
+                    _lastError.value = "${it.javaClass.simpleName}: ${it.message}"
+                }
+                .getOrDefault(false)
+            if (ok) break
+        }
+        if (ok) _lastError.value = null
         _status.value = if (ok) AdbStatus.Connected else AdbStatus.Disconnected
     }
 
@@ -84,7 +136,7 @@ class AdbRepository private constructor(private val context: Context) {
         _status.value = AdbStatus.Disconnected
     }
 
-    /** Descobre a porta de pareamento anunciada pela depuração sem fio (espera até 1 minuto). */
+    /** Discovers the Wireless Debugging pairing port via mDNS (up to 60 seconds). */
     suspend fun findPairingPort(): Int? = withContext(Dispatchers.IO) {
         withTimeoutOrNull(60_000) {
             suspendCancellableCoroutine { cont ->
@@ -97,15 +149,93 @@ class AdbRepository private constructor(private val context: Context) {
         }
     }
 
-    /** Pareia com o código de 6 dígitos. Só existe no Android 11+. */
-    suspend fun pair(port: Int, code: String): Boolean = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@withContext false
-        runCatching { manager.pair(AndroidUtils.getHostIpAddress(context), port, code) }
-            .onFailure { Log.w(TAG, "pair", it) }
-            .getOrDefault(false)
+    /** Pairs using the 6-digit Wireless Debugging code (tries host IP first, then 127.0.0.1). */
+    suspend fun pair(port: Int, code: String, host: String? = null): Boolean = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            _lastError.value = "Wireless pairing requires Android 11 or newer."
+            return@withContext false
+        }
+        _lastError.value = null
+        val candidates = buildList {
+            if (!host.isNullOrBlank()) add(host.trim())
+            runCatching { AndroidUtils.getHostIpAddress(context) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
+            add("127.0.0.1")
+        }.distinct()
+        for (ip in candidates) {
+            val ok = runCatching { manager.pair(ip, port, code.trim()) }
+                .onFailure {
+                    Log.w(TAG, "pair $ip:$port", it)
+                    _lastError.value = "${it.javaClass.simpleName}: ${it.message}"
+                }
+                .getOrDefault(false)
+            if (ok) {
+                _lastError.value = null
+                return@withContext true
+            }
+        }
+        false
     }
 
-    /** Roda um comando no shell ADB (com permissão de shell, sem root). */
+    /**
+     * Opens a dedicated long-lived ADB shell stream (kept open while the server runs so Android
+     * never SIGHUP-kills `app_process`, and streams live stdout+stderr straight back to the app!).
+     */
+    fun openShellStream(command: String): AdbStream? {
+        if (!ensureConnected(6_000L)) return null
+        return try {
+            manager.openStream("shell:$command")
+        } catch (t: Throwable) {
+            Log.w(TAG, "openShellStream failed: $command", t)
+            _lastError.value = "${t.javaClass.simpleName}: ${t.message}"
+            _status.value = AdbStatus.Disconnected
+            runCatching { manager.disconnect() }
+            if (!ensureConnected(6_000L)) return null
+            runCatching { manager.openStream("shell:$command") }
+                .onFailure { _lastError.value = "${it.javaClass.simpleName}: ${it.message}" }
+                .getOrNull()
+        }
+    }
+
+    /** Runs a one-shot shell command via a dedicated ADB stream, auto-reconnecting if the socket went stale. */
+    fun executeSync(command: String, timeoutMs: Long = 5_000L): String {
+        repeat(2) { attempt ->
+            if (!ensureConnected(6_000L)) {
+                return "ERROR: ${_lastError.value ?: "Wireless Debugging is disconnected"}"
+            }
+            try {
+                val stream = manager.openStream("shell:$command")
+                val sb = StringBuilder()
+                val readerThread = Thread {
+                    runCatching {
+                        stream.openInputStream().bufferedReader().use { br ->
+                            val buf = CharArray(1024)
+                            while (true) {
+                                val n = br.read(buf)
+                                if (n < 0) break
+                                synchronized(sb) {
+                                    if (sb.length < 8000) sb.append(buf, 0, n)
+                                }
+                            }
+                        }
+                    }
+                }.apply { isDaemon = true; start() }
+                readerThread.join(timeoutMs)
+                runCatching { stream.close() }
+                return synchronized(sb) { sb.toString().trim() }
+            } catch (t: Throwable) {
+                Log.w(TAG, "executeSync attempt $attempt failed: $command", t)
+                _lastError.value = "${t.javaClass.simpleName}: ${t.message}"
+                shell = null
+                _status.value = AdbStatus.Disconnected
+                if (attempt == 1) return "ERROR: ${t.javaClass.simpleName}: ${t.message}"
+                // Force clean disconnect before retry
+                runCatching { manager.disconnect() }
+            }
+        }
+        return "ERROR: ${_lastError.value ?: "Failed to run ADB command"}"
+    }
+
+    /** Runs a shell command over ADB (shell privileges, no root). */
     fun execute(command: String) = scope.launch {
         shellLock.withLock {
             try {
@@ -120,6 +250,8 @@ class AdbRepository private constructor(private val context: Context) {
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "execute", t)
+                _lastError.value = t.message ?: t.javaClass.simpleName
+                shell = null
             }
         }
     }

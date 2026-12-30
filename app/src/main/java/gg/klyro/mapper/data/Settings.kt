@@ -2,18 +2,19 @@ package gg.klyro.mapper.data
 
 import android.content.Context
 
-/** Como o app é ativado: Shizuku (principal) ou Depuração sem fio (alternativa). */
-enum class ActivationMethod { Shizuku, WirelessDebugging }
+/** Default activation is Built-in Wireless Debugging (No Shizuku needed); Shizuku is optional. */
+enum class ActivationMethod { WirelessDebugging, Shizuku }
 
-/** Preferências gerais do app. */
+/** General app preferences. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("main", Context.MODE_PRIVATE)
 
     var activationMethod: ActivationMethod
-        get() = ActivationMethod.entries.getOrElse(prefs.getInt(KEY_ACTIVATION, 0)) { ActivationMethod.Shizuku }
+        get() = ActivationMethod.entries.getOrElse(prefs.getInt(KEY_ACTIVATION, 0)) { ActivationMethod.WirelessDebugging }
         set(value) = prefs.edit().putInt(KEY_ACTIVATION, value.ordinal).apply()
 
     private companion object {
-        const val KEY_ACTIVATION = "activation_method"
+        // Bumped key so existing installs switch cleanly to Built-in (No Shizuku) as the default.
+        const val KEY_ACTIVATION = "activation_method_v2"
     }
 }

@@ -1,73 +1,52 @@
-<p align="center">
-  <img src="art/klyro-icon.png" width="140" alt="Klyro">
-</p>
+# Sabiq A1 Keymapper
 
-# Klyro
+**Made By Sabiq A1 Gaming** ([YouTube · @SabiqA1Gaming](https://www.youtube.com/@SabiqA1Gaming)) — Free, open-source, **BG-Safe (no autoclicker)** keyboard & mouse OTG keymapper for Android games, pre-loaded with Sabiq A1 Gaming's **Blockman GO BedWars setup**!
 
-Keyboard and mouse mapper for Android games. No root — it runs through Shizuku
-or wireless debugging.
+> **Official Download Warning:** Only download **Sabiq A1 Keymapper** from the official GitHub Releases page linked on **@SabiqA1Gaming**'s YouTube channel. Ignore re-uploads or modded APKs.
 
-Put touch controls over the game, bind each one to a key or a mouse button, and play.
-Made for phones with a USB/Bluetooth keyboard and mouse. It also runs on emulators,
-with one limit (see below).
+## Highlights (`v4.3.0`)
+- **No Shizuku or PC required** — Built-in Wireless Debugging activation is default (Shizuku is still supported as an optional tab)
+- **Sabiq A1 BedWars Default Preset built-in** — 39 controls & 11 BG-safe single-shot macros (`2400×1080` reference, auto-scales to any screen size/DPI; detects both `com.sandboxol.indiegame` and `com.sandboxol.blockymods`)
+- **Zero key drops with simultaneous K+M** — Smooth captured cursor with 4 selectable styles (`Android Black`, `Windows`, `Cross`, `Gold`), custom size, and color picker
+- **Animated Bottom Glow Swipe Bar** — Swipe up/down smoothly, tap outside to dismiss, or toggle it off inside the app (while hidden, **`F11`**, the notification **Menu** action, and the Home recovery banner still open the menu instantly)
+- **BG-Safe Single-Shot Macros** — Visual step editor with numbered pins, live auto-saved **Test**, enforced **25 ms minimum step delay**, and **no infinite loops / no autoclicker**
+- **Order-independent combo bindings** — `Alt+R` ↔ `R+Alt`, `F9+E` ↔ `E+F9`, and full mouse side-button (`M4`/`M5`) support
+- **Live K+M Streamer Visualizer** — Optional movable on-screen key/mouse overlay (off by default)
+- **Fix My Phone Wizard + Copy Debug Info** — Brand-aware tips for ColorOS/Realme/Oppo, HyperOS/MIUI, OriginOS, One UI, and Pixel
+- **Undo / Redo + Keymapping Logs** — Persistent edit history with 1-tap restore
+- **Easy Profile Sharing** — Export/import `.sabiqcfg`, legacy `.krylogg`, and **BlueStacks `.cfg`** files
+- **Silent notifications & Stop All & Quit** — Clean shutdown with zero ghost notification sounds
+- **Universal APK** — Android 8.0+ (`minSdk 26`, `targetSdk 34`), covering `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`
 
-Alpha.
+## Default App Shortcuts (Editable in Settings → App Shortcuts)
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl` | Toggle Mouse Lock / Look Mode |
+| `F8` | Reset Hotbar Scroll Tracker to Slot 1 |
+| `F10` | Toggle Controls ON / OFF (Chat Mode) |
+| `F11` | Open / Close In-Game Overlay Menu |
+| `Shift + Esc + K` | Emergency Stop (Release All Touches) |
 
-## What it does
+*(Open **Keybinds** on the Home screen anytime to see your currently bound app shortcuts.)*
 
-- Edit the layout right over the game: drag controls in from the side drawer, resize them
-  with the corner handle, tap one to change its key
-- Any control can use a key, a Ctrl/Shift/Alt combo or a mouse button
-- Control types: tap, repeat tap, WASD joystick, aim, fire, mouse unlock
-- Mouse lock for aiming (cursor hidden, mouse turns the camera)
-- Profiles per game, shared as `.krylogg` files
-- English and Portuguese
+## Viewer Setup (No Root, No PC)
+1. Install **`SabiqA1Keymapper-universal.apk`** and allow **Display over other apps** for *Sabiq A1 Keymapper*.
+2. Open **Settings** inside the app and activate using **Sabiq A1 (Built-in Wireless Debugging)** — or switch to the **Shizuku** tab if you already use Shizuku.
+3. Plug in **Keyboard + Mouse → USB Hub → OTG Adapter → Phone**.
+4. Add **Blockman GO** (1-tap Quick Add banner) and tap **Play**!
+5. Swipe up from the golden **bottom glow bar** (or press **`F11`**) to open the menu and tap **Edit HUD** to adjust any button or macro live over the game.
 
-## Getting started
+## Build from Source
+Requires Android SDK Platform 36, NDK `27.1.12297006`, CMake `3.22.1`, and JDK 17+.
 
-1. Install Klyro and [Shizuku](https://shizuku.rikka.app/).
-2. Start Shizuku and allow Klyro.
-3. In Settings, run the touch test.
-4. Add a game, open it and tap the floating button on the left edge.
-5. Edit HUD, place the controls, set the keys, save.
+```powershell
+# Debug build
+./gradlew assembleDebug --no-daemon
 
-## Emulators
-
-Keys and touch work on LDPlayer and BlueStacks. Mouse-lock aiming doesn't: those emulators
-handle the mouse on the Windows side and never pass the raw movement to Android, so no app
-inside them can hide the cursor or read it. Use the emulator's own keymapping for the camera there.
-
-## How it works
-
-Android apps can't touch other apps, so Klyro starts a small helper with shell rights
-(through Shizuku or ADB). The helper reads the keyboard and mouse from `/dev/input` and injects
-multitouch through `InputManager`. While controls are on it also takes over the touchscreen and
-re-sends your real touches together with the mapped ones, so Android doesn't drop either.
-The app talks to the helper over a local socket that only accepts Klyro's own UID.
-
-## Build
-
-Android SDK (platform 36), NDK 27.1, JDK 17 or newer.
-
-```
-./gradlew assembleDebug
+# Signed release build (requires $HOME/.klyro/signing.properties outside git)
+./gradlew assembleRelease --no-daemon
 ```
 
-## Heads up
-
-Some online games forbid keyboard/mouse mappers. Check the game's rules first.
-
-## Third-party
-
-- [XtMapper](https://github.com/Xtr126/XtMapper) (GPL-3.0)
-- [keysync](https://github.com/aka-munan/keysync) (Apache-2.0)
-- [libadb-android](https://github.com/MuntashirAkon/libadb-android)
-- [Shizuku API](https://github.com/RikkaApps/Shizuku-API)
-- [Tabler Icons](https://tabler.io/icons) (MIT)
-
-## Copyright
-
-Copyright (C) 2026 Hitorirt. All rights reserved under the terms of the GPL-3.0.
-
-Klyro is free software: you can redistribute it and/or modify it under the GNU General Public
-License v3.0. It comes with no warranty. See [LICENSE](LICENSE).
+## License & Open-Source Credits
+Customized and maintained by **Sabiq A1 Gaming** — [youtube.com/@SabiqA1Gaming](https://www.youtube.com/@SabiqA1Gaming).
+Built on top of open-source **Klyro** (GPL-3.0, © Hitorirt), **XtMapper** (GPL-3.0), **keysync** (Apache-2.0), **libadb-android**, and **Shizuku API**. Distributed under **GPL-3.0** — see [LICENSE](LICENSE).

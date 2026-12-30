@@ -13,19 +13,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import gg.klyro.mapper.R
 
-/** Paleta do Klyro: preto, cinza-ardósia e azul (tirada da arte do mascote). */
+/** Sabiq A1 Gaming palette: deep obsidian dark with signature electric yellow & crimson accents. */
 object KlyroColors {
-    val Background = Color(0xFF00000C)
-    val Card = Color(0xFF0E1320)
-    val CardElevated = Color(0xFF18202F)
-    val Border = Color(0xFF2B3446)
-    val Slate = Color(0xFF3C4860)
-    val TextMuted = Color(0xFF9AA3B5)
-    val Blue = Color(0xFF1F6BF5)
-    val BlueDeep = Color(0xFF003CC0)
-    val Cyan = Color(0xFF4D8DFF)
+    val Background = Color(0xFF07080D)
+    val Card = Color(0xFF10121A)
+    val CardElevated = Color(0xFF191C28)
+    val Border = Color(0xFF2B2F40)
+    val Slate = Color(0xFF3E455C)
+    val TextMuted = Color(0xFF9EA6BA)
+    val Blue = Color(0xFFFF3B30)       // Sabiq crimson accent for primary actions
+    val BlueDeep = Color(0xFF9B1C1C)
+    val Cyan = Color(0xFFFFD60A)       // Sabiq electric gold/yellow highlight
+    val Gold = Color(0xFFFFD60A)
     val Green = Color(0xFF34D399)
-    val Red = Color(0xFFF87171)
+    val Red = Color(0xFFFF453A)
 }
 
 private val DarkColors = darkColorScheme(

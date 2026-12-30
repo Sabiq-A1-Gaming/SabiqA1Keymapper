@@ -26,6 +26,10 @@ render.experimental.xml
 # Keystore files
 *.jks
 *.keystore
+signing.properties
+
+# Local release staging folder (upload to GitHub Releases instead)
+release/
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json

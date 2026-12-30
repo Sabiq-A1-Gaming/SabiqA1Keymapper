@@ -31,6 +31,8 @@ class AdbPairingDetector : Service() {
         override fun onServiceLost(serviceInfo: NsdServiceInfo?) = Unit
         override fun onServiceFound(serviceInfo: NsdServiceInfo?) {
             if (serviceInfo?.serviceType?.contains("adb-tls-pairing") == true) {
+                // Skip if already connected to Wireless Debugging (prevents phantom sounds while playing!)
+                if (AdbRepository.get(applicationContext).status.value == AdbStatus.Connected) return
                 onPairingDetected?.invoke() ?: PairingNotifications.showEnterCode(applicationContext)
             }
         }

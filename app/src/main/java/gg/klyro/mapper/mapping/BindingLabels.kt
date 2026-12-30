@@ -2,11 +2,11 @@ package gg.klyro.mapper.mapping
 
 import android.view.KeyEvent
 
-/** Nome curto de uma tecla para mostrar no controle (ex.: KEYCODE_SPACE → ␣, KEYCODE_W → W). */
+/** Short human-readable label for a key (e.g. KEYCODE_GRAVE -> "`", KEYCODE_SPACE -> "Space"). */
 fun keyLabel(keyCode: Int): String =
     KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_").replace("_", " ").let {
         when (it) {
-            "SPACE" -> "SPACE"
+            "SPACE" -> "Space"
             "SHIFT LEFT", "SHIFT RIGHT" -> "Shift"
             "CTRL LEFT", "CTRL RIGHT" -> "Ctrl"
             "ALT LEFT", "ALT RIGHT" -> "Alt"
@@ -40,7 +40,7 @@ fun keyLabel(keyCode: Int): String =
         }
     }
 
-/** Teclas que são só modificadores. */
+/** Keys that are purely modifiers. */
 fun isModifierKey(code: Int) = code in setOf(
     KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT,
     KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT,
@@ -48,16 +48,22 @@ fun isModifierKey(code: Int) = code in setOf(
     KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT,
 )
 
-/** Texto da atribuição: "W", "L-Shift", "Mouse-L", "Mouse-R", "Empty" se ainda não tem. */
+/** Display label for a binding: "W", "M4", "F9+R", "Ctrl+E", "Empty". */
 fun InputBinding.label(): String {
     if (!isSet) return "Empty"
     return when (mouse) {
-        MouseButton.Left -> "Mouse-L"
-        MouseButton.Right -> "Mouse-R"
-        MouseButton.Middle -> "Mouse-M"
-        MouseButton.WheelUp -> "Wheel ↑"
-        MouseButton.WheelDown -> "Wheel ↓"
+        MouseButton.Left -> "M-L"
+        MouseButton.Right -> "M-R"
+        MouseButton.Middle -> "M-M"
+        MouseButton.Side1 -> "M4"
+        MouseButton.Side2 -> "M5"
+        MouseButton.WheelUp -> "Whl↑"
+        MouseButton.WheelDown -> "Whl↓"
         MouseButton.None -> buildString {
+            if (chordKeyCode != KeyEvent.KEYCODE_UNKNOWN) {
+                append(keyLabel(chordKeyCode))
+                append("+")
+            }
             if (modifiers and KeyEvent.META_CTRL_ON != 0) append("Ctrl+")
             if (modifiers and KeyEvent.META_SHIFT_ON != 0) append("Shift+")
             if (modifiers and KeyEvent.META_ALT_ON != 0) append("Alt+")

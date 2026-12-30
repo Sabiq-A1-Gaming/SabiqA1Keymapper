@@ -12,11 +12,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "gg.klyro.mapper"
+        applicationId = "com.sabiqa1.keymapper"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionCode = 55
+        versionName = "4.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -38,13 +38,13 @@ android {
         null
     }
 
-    // Um APK por arquitetura (celulares ARM e emuladores x86).
+    // Build a universal APK + per-ABI splits so viewers on ANY phone architecture can install one file!
     splits {
         abi {
             isEnable = true
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-            isUniversalApk = false
+            isUniversalApk = true
         }
     }
 
@@ -58,6 +58,8 @@ android {
 
     buildFeatures {
         compose = true
+        aidl = true
+        buildConfig = true
     }
 
     // Pequena biblioteca em C para o servidor shell abrir e "agarrar" o teclado/mouse (evdev).

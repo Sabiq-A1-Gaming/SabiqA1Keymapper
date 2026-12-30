@@ -96,6 +96,8 @@ private val MinimalGreen = KlyroColors.Green
 fun HomeScreen(
     onAddGame: () -> Unit,
     onOpenActivation: () -> Unit,
+    onOpenHardware3D: () -> Unit = {},
+    onStopAllAndQuit: () -> Unit = {},
     externalNotice: String? = null,
     onDismissNotice: () -> Unit = {},
     onImportUri: (Uri) -> Unit = {},
@@ -113,8 +115,30 @@ fun HomeScreen(
 
     var toDelete by remember { mutableStateOf<Game?>(null) }
     var configGame by remember { mutableStateOf<Game?>(null) }
+    var showCheatSheet by remember { mutableStateOf(false) }
+    var showOverlayPermDialog by remember { mutableStateOf(false) }
     var localNotice by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var barEnabled by remember { mutableStateOf(mappingRepo.loadSettings().bottomBarEnabled) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                gg.klyro.mapper.mapping.Hotkeys.load(context)
+                barEnabled = mappingRepo.loadSettings().bottomBarEnabled
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    // Detect if Blockman Go is installed so we can offer a 1-tap Quick Add card!
+    val bgInstalled = remember(gameList) {
+        gg.klyro.mapper.mapping.SabiqBedwarsPreset.BLOCKMAN_GO_PACKAGES.firstNotNullOfOrNull { pkg ->
+            if (gameList.any { it.packageName == pkg }) null
+            else Game.load(context.packageManager, pkg)
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -134,10 +158,8 @@ fun HomeScreen(
 
     fun launchGame(pkg: String) {
         if (!AndroidSettings.canDrawOverlays(context)) {
-            context.startActivity(
-                Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            // Clearly explain the permission is for Sabiq A1 Keymapper — NOT Blockman GO!
+            showOverlayPermDialog = true
         } else {
             ContextCompat.startForegroundService(context, OverlayService.intent(context, pkg))
             context.packageManager.getLaunchIntentForPackage(pkg)?.let { context.startActivity(it) }
@@ -172,21 +194,25 @@ fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                         color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        when (touch.backend) {
-                            Backend.Shizuku -> tr("Shizuku active", "Shizuku ativo")
-                            Backend.Adb -> tr("Wireless ADB active", "ADB sem fio ativo")
-                            Backend.None -> tr("Service inactive", "Serviço inativo")
+                        "Made By Sabiq A1 Gaming · " + when (touch.backend) {
+                            Backend.Shizuku -> "Shizuku ON"
+                            Backend.Adb -> "ADB ON"
+                            Backend.None -> "Inactive"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (connected) MinimalGreen else MinimalTextMuted,
+                        color = if (connected) KlyroColors.Gold else MinimalTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                // Botão rápido para abrir/importar arquivo .krylogg
+                // Quick button to import .sabiqcfg / .krylogg / BlueStacks .cfg
                 Surface(
                     onClick = { filePicker.launch(arrayOf("*/*")) },
                     shape = RoundedCornerShape(11.dp),
@@ -194,18 +220,18 @@ fun HomeScreen(
                     border = BorderStroke(1.dp, MinimalBorder),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_stat_klyro),
-                            contentDescription = tr("Import .krylogg", "Importar .krylogg"),
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
+                            contentDescription = "Import config",
+                            tint = KlyroColors.Gold,
+                            modifier = Modifier.size(13.dp),
                         )
                         Text(
-                            ".krylogg",
+                            "Import",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -304,17 +330,38 @@ fun HomeScreen(
                                     Modifier
                                         .size(9.dp)
                                         .clip(CircleShape)
-                                        .background(if (connected) MinimalGreen else Color(0xFFF87171)),
+                                        .background(
+                                            when {
+                                                connected -> MinimalGreen
+                                                touch.starting -> KlyroColors.Gold
+                                                else -> Color(0xFFF87171)
+                                            },
+                                        ),
                                 )
                                 Column {
                                     Text(
-                                        if (connected) tr("Ready", "Motor de injeção pronto") else tr("Activation required", "Ativação necessária"),
+                                        when {
+                                            touch.starting -> tr("Starting service…", "Iniciando serviço…")
+                                            connected -> tr("Ready", "Motor de injeção pronto")
+                                            else -> tr("Activation required", "Ativação necessária")
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = Color.White,
                                     )
                                     Text(
-                                        if (connected) tr("Tap the floating button in-game to open the menu", "Toque na estrela dentro do jogo para abrir o menu")
-                                        else tr("Tap here to activate with Shizuku or Wireless debugging", "Toque aqui para ativar via Shizuku ou Depuração sem fio"),
+                                        when {
+                                            touch.starting -> tr("Connecting to touch injection engine…", "Conectando ao motor…")
+                                            connected -> {
+                                                val mk = gg.klyro.mapper.mapping.Hotkeys.menuKey
+                                                val mkText = if (mk != 0) gg.klyro.mapper.mapping.keyLabel(mk) else "notification Menu"
+                                                if (barEnabled) {
+                                                    tr("Swipe bottom glow bar or press $mkText in-game for menu", "Deslize a barra ou pressione $mkText no jogo")
+                                                } else {
+                                                    tr("Glow bar hidden — press $mkText or tap Menu in notification", "Barra oculta — pressione $mkText ou use a notificação")
+                                                }
+                                            }
+                                            else -> tr("Tap here to activate (Built-in or Shizuku)", "Toque para ativar (Integrado ou Shizuku)")
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MinimalTextMuted,
                                     )
@@ -326,7 +373,7 @@ fun HomeScreen(
                                 border = BorderStroke(1.dp, MinimalBorder),
                             ) {
                                 Text(
-                                    if (connected) "Configurar" else tr("Activate", "Ativar"),
+                                    if (connected) "Settings" else tr("Activate", "Ativar"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -337,7 +384,7 @@ fun HomeScreen(
 
                         HorizontalDivider(color = MinimalBorder)
 
-                        // Linha compacta de Teclado e Mouse (sem poluição de nomes internos)
+                        // Compact Keyboard & Mouse status row
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -345,23 +392,115 @@ fun HomeScreen(
                             MinimalDevicePill(
                                 icon = R.drawable.keyboard_24px,
                                 label = tr("Keyboard", "Teclado"),
-                                status = if (devices.hasKeyboard) tr("Connected", "Conectado") else "Ausente",
+                                status = if (devices.hasKeyboard) tr("Connected", "Conectado") else "Not found",
                                 active = devices.hasKeyboard,
                                 modifier = Modifier.weight(1f),
                             )
                             MinimalDevicePill(
                                 icon = R.drawable.gi_unlock,
                                 label = "Mouse",
-                                status = if (devices.hasMouse) tr("Connected", "Conectado") else "Ausente",
+                                status = if (devices.hasMouse) tr("Connected", "Conectado") else "Not found",
                                 active = devices.hasMouse,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+
+                        // Noticeable Stop All & Quit button — cleanly shuts down overlay, ADB/Shizuku, and exits app!
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                onClick = onOpenHardware3D,
+                                shape = RoundedCornerShape(10.dp),
+                                color = MinimalCardElevated,
+                                border = BorderStroke(1.dp, KlyroColors.Gold.copy(alpha = 0.45f)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                    Text("3D HW Test", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = KlyroColors.Gold)
+                                }
+                            }
+                            Surface(
+                                onClick = onStopAllAndQuit,
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF3A1014),
+                                border = BorderStroke(1.dp, KlyroColors.Red.copy(alpha = 0.7f)),
+                                modifier = Modifier.weight(1.3f),
+                            ) {
+                                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                    Text("■ STOP ALL & QUIT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFF6B6B))
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 2. Cabeçalho da lista de Jogos
+            // Instant recovery banner whenever the overlay glow bar is hidden in Settings
+            if (!barEnabled) {
+                item {
+                    Surface(
+                        onClick = {
+                            val updated = mappingRepo.loadSettings().copy(bottomBarEnabled = true)
+                            mappingRepo.saveSettings(updated)
+                            barEnabled = true
+                            gg.klyro.mapper.overlay.OverlayService.reloadSettings(context)
+                            localNotice = "Overlay glow bar turned back ON!"
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF1E1800),
+                        border = BorderStroke(1.dp, KlyroColors.Gold.copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            val mk = gg.klyro.mapper.mapping.Hotkeys.menuKey
+                            val mkText = if (mk != 0) gg.klyro.mapper.mapping.keyLabel(mk) else "Menu in notification"
+                            Column(Modifier.weight(1f)) {
+                                Text("Overlay Glow Bar is Hidden", style = MaterialTheme.typography.labelLarge, color = KlyroColors.Gold, fontWeight = FontWeight.Bold)
+                                Text("Press $mkText in-game (or notification Menu), or tap here to show bar.", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            }
+                            Surface(shape = RoundedCornerShape(8.dp), color = KlyroColors.Gold) {
+                                Text("Show", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.Black, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1-tap Blockman Go Quick Add banner (when installed and not yet added)
+            bgInstalled?.let { bg ->
+                item {
+                    Surface(
+                        onClick = {
+                            games.add(bg)
+                            localNotice = "Blockman GO added with Sabiq A1 BedWars preset!"
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF1E1800),
+                        border = BorderStroke(1.dp, KlyroColors.Gold.copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AppIcon(bg.icon, modifier = Modifier.size(40.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Add ${bg.name}", style = MaterialTheme.typography.titleSmall, color = KlyroColors.Gold)
+                                Text("Sabiq A1 BedWars preset + 11 macros ready!", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            }
+                            Surface(shape = RoundedCornerShape(8.dp), color = KlyroColors.Gold) {
+                                Text("+ Add", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.Black, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Games List Header + Keybinds Cheat-Sheet button
             item {
                 Row(
                     Modifier
@@ -382,23 +521,39 @@ fun HomeScreen(
                             color = MinimalTextMuted,
                         )
                     }
-                    Surface(
-                        onClick = onAddGame,
-                        shape = RoundedCornerShape(10.dp),
-                        color = KlyroColors.Blue,
-                        contentColor = Color.White,
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            onClick = { showCheatSheet = true },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MinimalCardElevated,
+                            border = BorderStroke(1.dp, MinimalBorder),
                         ) {
-                            Icon(painterResource(R.drawable.add_24px), null, modifier = Modifier.size(15.dp))
                             Text(
-                                tr("Add", "Adicionar"),
+                                "Keybinds",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = KlyroColors.Gold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                             )
+                        }
+                        Surface(
+                            onClick = onAddGame,
+                            shape = RoundedCornerShape(10.dp),
+                            color = KlyroColors.Blue,
+                            contentColor = Color.White,
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(painterResource(R.drawable.add_24px), null, modifier = Modifier.size(15.dp))
+                                Text(
+                                    tr("Add", "Adicionar"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
@@ -493,7 +648,7 @@ fun HomeScreen(
                                     modifier = Modifier.size(10.dp),
                                 )
                                 Text(
-                                    "${activeProfile.name}.krylogg · ${activeProfile.mapping.components.size} teclas",
+                                    "${activeProfile.name} · ${activeProfile.mapping.components.size} keys",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     color = MinimalTextMuted,
                                     maxLines = 1,
@@ -502,14 +657,14 @@ fun HomeScreen(
                             }
                         }
 
-                        // Botão de Configs (.krylogg) do jogo
+                        // Configs button
                         IconButton(
                             onClick = { configGame = game },
                             modifier = Modifier.size(34.dp),
                         ) {
                             Icon(
                                 painterResource(R.drawable.open_in_new_24px),
-                                contentDescription = tr("Export / .krylogg configs", "Exportar / Configs .krylogg"),
+                                contentDescription = "Export / Import configs",
                                 tint = MinimalTextMuted,
                                 modifier = Modifier.size(17.dp),
                             )
@@ -551,10 +706,70 @@ fun HomeScreen(
                     }
                 }
             }
+            // Tasteful creator branding footer card with direct YouTube channel link
+            item {
+                Spacer(Modifier.height(4.dp))
+                val openChannel = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/@SabiqA1Gaming"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }.onFailure {
+                        localNotice = "Channel: youtube.com/@SabiqA1Gaming"
+                    }
+                    Unit
+                }
+                Surface(
+                    onClick = openChannel,
+                    shape = RoundedCornerShape(14.dp),
+                    color = MinimalCard,
+                    border = BorderStroke(1.dp, KlyroColors.Gold.copy(alpha = 0.30f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.klyro_logo),
+                            contentDescription = "Sabiq A1 Gaming",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(34.dp).clip(CircleShape),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Made By Sabiq A1 Gaming",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = KlyroColors.Gold,
+                            )
+                            Text(
+                                "v${gg.klyro.mapper.BuildConfig.VERSION_NAME} · BG-Safe (No Autoclicker)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MinimalTextMuted,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFF0033).copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, Color(0xFFFF0033).copy(alpha = 0.55f)),
+                        ) {
+                            Text(
+                                "YouTube ↗",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFF5C77),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
-    // Modal rápido de Configs `.krylogg` para o jogo clicado na Home
+    // Quick config manager modal (.sabiqcfg / .krylogg / BlueStacks .cfg)
     configGame?.let { game ->
         var gp by remember(game.packageName, refreshTick) { mutableStateOf(mappingRepo.loadProfiles(game.packageName)) }
         var pasteCode by remember { mutableStateOf("") }
@@ -567,13 +782,13 @@ fun HomeScreen(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(painterResource(R.drawable.ic_stat_klyro), null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text(tr(".krylogg configs · ${game.name}", "Configs .krylogg · ${game.name}"), style = MaterialTheme.typography.titleMedium)
+                    Text("Configs · ${game.name}", style = MaterialTheme.typography.titleMedium)
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Arquivos .krylogg: ao enviar para alguém, basta tocar no arquivo para o app abrir e importar sozinho.",
+                        "Share .sabiqcfg files with viewers — tapping the file opens and imports it automatically. BlueStacks .cfg files are also supported!",
                         style = MaterialTheme.typography.bodySmall,
                         color = MinimalTextMuted,
                     )
@@ -614,8 +829,8 @@ fun HomeScreen(
                                 }.onFailure {
                                     val code = mappingRepo.export(gp.active, game.packageName)
                                     context.getSystemService(ClipboardManager::class.java)
-                                        .setPrimaryClip(ClipData.newPlainText("Klyro Config", code))
-                                    localNotice = tr(".krylogg code copied!", "Código .krylogg copiado!")
+                                        .setPrimaryClip(ClipData.newPlainText("Sabiq A1 Config", code))
+                                    localNotice = "Config code copied!"
                                 }
                                 configGame = null
                             },
@@ -623,20 +838,20 @@ fun HomeScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(tr("Share .krylogg", "Compartilhar .krylogg"), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Share .sabiqcfg", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                         FilledTonalButton(
                             onClick = {
                                 val file = mappingRepo.saveConfigFile(context, gp.active, game.packageName)
                                 val code = mappingRepo.export(gp.active, game.packageName)
                                 context.getSystemService(ClipboardManager::class.java)
-                                    .setPrimaryClip(ClipData.newPlainText("Klyro Config", code))
-                                localNotice = tr("Saved: ${file.name} (and copied)", "Salvo: ${file.name} (e copiado)")
+                                    .setPrimaryClip(ClipData.newPlainText("Sabiq A1 Config", code))
+                                localNotice = "Saved: ${file.name} (and code copied)"
                                 configGame = null
                             },
                             shape = RoundedCornerShape(10.dp),
                         ) {
-                            Text(tr("Copy", "Copiar"), fontSize = 12.sp)
+                            Text("Copy", fontSize = 12.sp)
                         }
                     }
 
@@ -645,10 +860,34 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = pasteCode,
                         onValueChange = { pasteCode = it },
-                        placeholder = { Text(tr("Paste a KLYRO-V1: code...", "Colar código KLYRO-V1:..."), fontSize = 12.sp) },
+                        placeholder = { Text("Paste SABIQ-V1: or BlueStacks JSON...", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                val dm = context.resources.displayMetrics
+                                val w = maxOf(dm.widthPixels, dm.heightPixels).toFloat()
+                                val h = minOf(dm.widthPixels, dm.heightPixels).toFloat()
+                                val fresh = gg.klyro.mapper.mapping.Profile(
+                                    gg.klyro.mapper.mapping.MappingRepository.newId(),
+                                    "${gg.klyro.mapper.mapping.SabiqBedwarsPreset.PRESET_NAME} (Default)",
+                                    mappingRepo.defaultPreset(w, h, dm.density),
+                                )
+                                gp = gp.copy(activeId = fresh.id, profiles = gp.profiles + fresh)
+                                mappingRepo.saveProfiles(game.packageName, gp)
+                                refreshTick++
+                                localNotice = "Added fresh Sabiq A1 BedWars default profile!"
+                                configGame = null
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, KlyroColors.Gold.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("+ Load Fresh Default BedWars Preset", fontSize = 12.sp, color = KlyroColors.Gold, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = {
@@ -658,7 +897,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(tr("Open .krylogg file", "Abrir arquivo .krylogg"), fontSize = 12.sp, color = Color.White)
+                            Text("Open file (.cfg)", fontSize = 12.sp, color = Color.White)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -671,15 +910,15 @@ fun HomeScreen(
                                     gp = gp.copy(activeId = imported.id, profiles = gp.profiles + imported)
                                     mappingRepo.saveProfiles(game.packageName, gp)
                                     refreshTick++
-                                    localNotice = tr("Config '${imported.name}.krylogg' imported!", "Config '${imported.name}.krylogg' importada!")
+                                    localNotice = "Config '${imported.name}' imported!"
                                     configGame = null
                                 } else {
-                                    localNotice = tr("Invalid code: this is not a Klyro config", "Código inválido: isso não é uma config do Klyro")
+                                    localNotice = "Invalid code or config file"
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
                         ) {
-                            Text(tr("Import", "Importar"), fontSize = 12.sp)
+                            Text("Import", fontSize = 12.sp)
                         }
                     }
                 }
@@ -688,6 +927,103 @@ fun HomeScreen(
                 TextButton(onClick = { configGame = null }) {
                     Text(tr("Close", "Fechar"), color = Color.White)
                 }
+            },
+        )
+    }
+
+    if (showOverlayPermDialog) {
+        AlertDialog(
+            onDismissRequest = { showOverlayPermDialog = false },
+            containerColor = MinimalCard,
+            title = {
+                Text(
+                    "Allow 'Display over other apps'",
+                    color = KlyroColors.Gold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                Text(
+                    "Find and turn ON \"Sabiq A1 Keymapper\" in the next screen — NOT Blockman GO.\n\n(This permission lets Sabiq A1 Keymapper draw your keymap buttons over the game.)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showOverlayPermDialog = false
+                        runCatching {
+                            context.startActivity(
+                                Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }.onFailure {
+                            context.startActivity(
+                                Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = KlyroColors.Blue, contentColor = Color.White),
+                ) {
+                    Text("Open Settings", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOverlayPermDialog = false }) {
+                    Text("Cancel", color = MinimalTextMuted)
+                }
+            },
+        )
+    }
+
+    if (showCheatSheet) {
+        val lockLbl = remember(showCheatSheet) {
+            gg.klyro.mapper.mapping.Hotkeys.load(context)
+            if (gg.klyro.mapper.mapping.Hotkeys.lockKey != 0) gg.klyro.mapper.mapping.keyLabel(gg.klyro.mapper.mapping.Hotkeys.lockKey) else "Ctrl"
+        }
+        val toggleLbl = remember(showCheatSheet) {
+            if (gg.klyro.mapper.mapping.Hotkeys.toggleKey != 0) gg.klyro.mapper.mapping.keyLabel(gg.klyro.mapper.mapping.Hotkeys.toggleKey) else "Off"
+        }
+        val menuLbl = remember(showCheatSheet) {
+            if (gg.klyro.mapper.mapping.Hotkeys.menuKey != 0) gg.klyro.mapper.mapping.keyLabel(gg.klyro.mapper.mapping.Hotkeys.menuKey) else "Swipe Glow Bar"
+        }
+        val hudLbl = remember(showCheatSheet) {
+            if (gg.klyro.mapper.mapping.Hotkeys.hudKey != 0) gg.klyro.mapper.mapping.keyLabel(gg.klyro.mapper.mapping.Hotkeys.hudKey) else "Off"
+        }
+        val emergLbl = remember(showCheatSheet) {
+            if (gg.klyro.mapper.mapping.Hotkeys.emergencyKey != 0) "Shift + Esc + ${gg.klyro.mapper.mapping.keyLabel(gg.klyro.mapper.mapping.Hotkeys.emergencyKey)}" else "Off"
+        }
+        AlertDialog(
+            onDismissRequest = { showCheatSheet = false },
+            containerColor = MinimalCard,
+            title = { Text("App Shortcuts", color = KlyroColors.Gold, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        lockLbl to "Toggle Mouse Lock / Look Mode",
+                        "F8" to "Reset Hotbar Tracker to Slot 1",
+                        toggleLbl to "Toggle Controls ON / OFF (Chat Mode)",
+                        menuLbl to "Open / Close Overlay Menu",
+                        hudLbl to "Show / Hide On-Screen Keymaps",
+                        emergLbl to "Emergency Stop (Release All)",
+                    ).forEach { (k, desc) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(k, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(desc, style = MaterialTheme.typography.labelSmall, color = MinimalTextMuted)
+                        }
+                    }
+                    HorizontalDivider(color = MinimalBorder, modifier = Modifier.padding(top = 4.dp))
+                    Text(
+                        "Customize these anytime in Settings → App Shortcuts.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MinimalTextMuted,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCheatSheet = false }) { Text("Close", color = Color.White) }
             },
         )
     }

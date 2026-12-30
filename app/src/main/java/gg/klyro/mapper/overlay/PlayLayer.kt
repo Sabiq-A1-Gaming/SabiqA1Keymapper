@@ -1,5 +1,17 @@
 package gg.klyro.mapper.overlay
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
@@ -51,8 +63,26 @@ import kotlin.math.roundToInt
 
 /** Desenho dos controles durante a partida (só visual), com a opacidade escolhida. */
 @Composable
-fun PlayControls(mapping: HudMapping, opacity: Float, show: Boolean, locked: Boolean, lockLabel: String?, devices: InputSummary, stats: GameStats? = null, layer: Int = 0) {
-    Box(Modifier.fillMaxSize()) {
+fun PlayControls(
+    mapping: HudMapping,
+    opacity: Float,
+    show: Boolean,
+    locked: Boolean,
+    lockLabel: String?,
+    devices: InputSummary,
+    stats: GameStats? = null,
+    layer: Int = 0,
+    showBottomGlow: Boolean = false,
+    handleEdge: Int = 0,
+    handleBottomInsetPx: Int = 0,
+    onScreenSize: (Float, Float) -> Unit = { _, _ -> },
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        androidx.compose.runtime.LaunchedEffect(w, h) {
+            if (w > 1f && h > 1f) onScreenSize(w, h)
+        }
         if (stats != null) StatsLayer(stats)
         val missing = when {
             mapping.components.isEmpty() -> null
@@ -75,29 +105,156 @@ fun PlayControls(mapping: HudMapping, opacity: Float, show: Boolean, locked: Boo
         if (show) {
             if (opacity > 0f) mapping.components.filter { it.layer == 0 || it.layer == layer }.forEach { c -> ControlGlyph(c, Modifier.alpha(opacity.coerceIn(0f, 1f))) }
         }
-        if (locked) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 8.dp)
-                    .background(Color(0xCC0B101D), RoundedCornerShape(16.dp))
-                    .border(1.dp, Color(0xFF5C7CFF).copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painterResource(R.drawable.gi_unlock),
-                    contentDescription = null,
-                    tint = Color(0xFF6EA8FF),
-                    modifier = Modifier.size(14.dp),
+        // Subtle, soft animated golden edge glow (isolated composable so rememberInfiniteTransition NEVER recomposes PlayControls!).
+        if (showBottomGlow) {
+            val density = LocalDensity.current.density
+            val bottomDp = (handleBottomInsetPx / density).coerceIn(0f, 56f).dp
+            AnimatedHandleGlow(handleEdge = handleEdge, bottomDp = bottomDp)
+        }
+        // Repeated "Mouse locked" toast removed per user request (clean unobstructed gameplay!).
+    }
+}
+
+/**
+ * Sweet-spot breathing & shimmering golden edge glow drawn directly on Canvas
+ * (NO graphicsLayer offscreen layer so ColorOS / Android 15 overlays ALWAYS render it cleanly,
+ *  and generous canvas bounds ensure zero hard border clipping!).
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.AnimatedHandleGlow(
+    handleEdge: Int,
+    bottomDp: androidx.compose.ui.unit.Dp,
+) {
+    val inf = rememberInfiniteTransition(label = "edge_glow")
+    // High visible floor (0.74f) guarantees the glow is clearly visible even if system animations are reduced/paused.
+    val pulse by inf.animateFloat(
+        initialValue = 0.74f,
+        targetValue = 1.00f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "glow_pulse",
+    )
+    val sweep by inf.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "glow_sweep",
+    )
+    val glowAlign = when (handleEdge) {
+        1 -> Alignment.TopCenter
+        2 -> Alignment.CenterStart
+        3 -> Alignment.CenterEnd
+        else -> Alignment.BottomCenter
+    }
+    val glowModifier = when (handleEdge) {
+        1 -> Modifier.align(glowAlign).width(268.dp).height(92.dp)
+        2 -> Modifier.align(glowAlign).width(92.dp).height(268.dp)
+        3 -> Modifier.align(glowAlign).width(92.dp).height(268.dp)
+        else -> Modifier.align(glowAlign).padding(bottom = bottomDp).width(268.dp).height(92.dp)
+    }
+    Canvas(modifier = glowModifier) {
+        val drift = sweep * 14.dp.toPx()
+        val p = pulse.coerceIn(0.74f, 1.0f)
+        // Compensate gently for overlayRoot WindowManager alpha (0.79f) -> warm sweet-spot glow, never harsh or faint!
+        val bloomBrush = when (handleEdge) {
+            1 -> androidx.compose.ui.graphics.Brush.radialGradient(
+                0.00f to Color(0xFFFFEE58).copy(alpha = 0.76f * p),
+                0.30f to Color(0xFFFFD60A).copy(alpha = 0.40f * p),
+                0.64f to Color(0xFFD4A000).copy(alpha = 0.13f * p),
+                1.00f to Color.Transparent,
+                center = Offset(size.width / 2f + drift, 0f),
+                radius = 90.dp.toPx(),
+            )
+            2 -> androidx.compose.ui.graphics.Brush.radialGradient(
+                0.00f to Color(0xFFFFEE58).copy(alpha = 0.76f * p),
+                0.30f to Color(0xFFFFD60A).copy(alpha = 0.40f * p),
+                0.64f to Color(0xFFD4A000).copy(alpha = 0.13f * p),
+                1.00f to Color.Transparent,
+                center = Offset(0f, size.height / 2f + drift),
+                radius = 90.dp.toPx(),
+            )
+            3 -> androidx.compose.ui.graphics.Brush.radialGradient(
+                0.00f to Color(0xFFFFEE58).copy(alpha = 0.76f * p),
+                0.30f to Color(0xFFFFD60A).copy(alpha = 0.40f * p),
+                0.64f to Color(0xFFD4A000).copy(alpha = 0.13f * p),
+                1.00f to Color.Transparent,
+                center = Offset(size.width, size.height / 2f + drift),
+                radius = 90.dp.toPx(),
+            )
+            else -> androidx.compose.ui.graphics.Brush.radialGradient(
+                0.00f to Color(0xFFFFEE58).copy(alpha = 0.76f * p),
+                0.30f to Color(0xFFFFD60A).copy(alpha = 0.40f * p),
+                0.64f to Color(0xFFD4A000).copy(alpha = 0.13f * p),
+                1.00f to Color.Transparent,
+                center = Offset(size.width / 2f + drift, size.height),
+                radius = 90.dp.toPx(),
+            )
+        }
+        drawRect(brush = bloomBrush)
+
+        // Crisp luminous pill capsule directly on the same Canvas
+        val pillLen = 116.dp.toPx()
+        val pillThick = 4.2.dp.toPx()
+        val inset = 3.dp.toPx()
+        val radius = androidx.compose.ui.geometry.CornerRadius(pillThick / 2f, pillThick / 2f)
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.6.dp.toPx())
+        when (handleEdge) {
+            1 -> {
+                val left = (size.width - pillLen) / 2f
+                val top = inset
+                val pillBrush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    0.0f to Color(0x77FFD60A),
+                    0.5f to Color(0xF5FFF59D).copy(alpha = 0.85f + 0.15f * p),
+                    1.0f to Color(0x77FFD60A),
+                    startX = left,
+                    endX = left + pillLen,
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (lockLabel != null) stringResource(R.string.play_mouse_locked, lockLabel) else stringResource(R.string.play_mouse_locked_esc),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                drawRoundRect(pillBrush, Offset(left, top), androidx.compose.ui.geometry.Size(pillLen, pillThick), radius)
+                drawRoundRect(Color(0x44000000), Offset(left, top), androidx.compose.ui.geometry.Size(pillLen, pillThick), radius, style = stroke)
+            }
+            2 -> {
+                val left = inset
+                val top = (size.height - pillLen) / 2f
+                val pillBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0.0f to Color(0x77FFD60A),
+                    0.5f to Color(0xF5FFF59D).copy(alpha = 0.85f + 0.15f * p),
+                    1.0f to Color(0x77FFD60A),
+                    startY = top,
+                    endY = top + pillLen,
                 )
+                drawRoundRect(pillBrush, Offset(left, top), androidx.compose.ui.geometry.Size(pillThick, pillLen), radius)
+                drawRoundRect(Color(0x44000000), Offset(left, top), androidx.compose.ui.geometry.Size(pillThick, pillLen), radius, style = stroke)
+            }
+            3 -> {
+                val left = size.width - inset - pillThick
+                val top = (size.height - pillLen) / 2f
+                val pillBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0.0f to Color(0x77FFD60A),
+                    0.5f to Color(0xF5FFF59D).copy(alpha = 0.85f + 0.15f * p),
+                    1.0f to Color(0x77FFD60A),
+                    startY = top,
+                    endY = top + pillLen,
+                )
+                drawRoundRect(pillBrush, Offset(left, top), androidx.compose.ui.geometry.Size(pillThick, pillLen), radius)
+                drawRoundRect(Color(0x44000000), Offset(left, top), androidx.compose.ui.geometry.Size(pillThick, pillLen), radius, style = stroke)
+            }
+            else -> {
+                val left = (size.width - pillLen) / 2f
+                val top = size.height - inset - pillThick
+                val pillBrush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    0.0f to Color(0x77FFD60A),
+                    0.5f to Color(0xF5FFF59D).copy(alpha = 0.85f + 0.15f * p),
+                    1.0f to Color(0x77FFD60A),
+                    startX = left,
+                    endX = left + pillLen,
+                )
+                drawRoundRect(pillBrush, Offset(left, top), androidx.compose.ui.geometry.Size(pillLen, pillThick), radius)
+                drawRoundRect(Color(0x44000000), Offset(left, top), androidx.compose.ui.geometry.Size(pillLen, pillThick), radius, style = stroke)
             }
         }
     }
@@ -138,6 +295,8 @@ fun ControlGlyph(
         c.type == MappingType.Aim -> NeonBlue
         c.type == MappingType.MouseUnlock -> NeonCyan
         c.type == MappingType.FireButton -> NeonBlue
+        c.type == MappingType.Macro -> Color(0xFFFFD60A)
+        c.type == MappingType.WheelCycle || c.type == MappingType.WheelReset -> Color(0xFF34D399)
         else -> NeonBlue.copy(alpha = 0.92f)
     }
     val fill = if (custom != null) custom.copy(alpha = 0.35f) else when (c.type) {
@@ -148,7 +307,9 @@ fun ControlGlyph(
         MappingType.RepeatTap -> Color(0x88152955)
         MappingType.Button -> Color(0x780B101D)
         MappingType.LayerSwitch -> Color(0x88302060)
-        MappingType.WheelCycle -> Color(0x88203040)
+        MappingType.WheelCycle -> Color(0x88103828)
+        MappingType.WheelReset -> Color(0x88103828)
+        MappingType.Macro -> Color(0xCC2E1F00)
     }
     val textSize = (sizeDp * 0.25f).coerceIn(8.5f, 13.5f).sp
     Box(
@@ -203,6 +364,14 @@ fun ControlGlyph(
                     "⇅ " + (if (c.cycleIds.isEmpty()) "…" else c.cycleIds.size.toString()),
                     color = Color.White, fontSize = textSize, fontWeight = FontWeight.Bold, maxLines = 1,
                 )
+                MappingType.WheelReset -> androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("S1", color = Color(0xFF34D399), fontSize = (textSize.value * 0.72f).sp, fontWeight = FontWeight.Bold)
+                    BindingFace(c.binding, listening, (textSize.value * 0.85f).sp, sizeDp)
+                }
+                MappingType.Macro -> androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("⚡", color = Color(0xFFFFD60A), fontSize = (textSize.value * 0.72f).sp, lineHeight = (textSize.value * 0.8f).sp)
+                    BindingFace(c.binding, listening, (textSize.value * 0.82f).sp, sizeDp)
+                }
                 MappingType.LayerSwitch -> androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("L${c.targetLayer}", color = Color.White.copy(alpha = 0.7f), fontSize = (textSize.value * 0.75f).sp, fontWeight = FontWeight.Bold)
                     BindingFace(c.binding, listening, textSize, sizeDp)
@@ -275,7 +444,7 @@ private fun BindingFace(b: InputBinding, listening: Boolean, textSize: androidx.
         MouseButton.Left -> R.drawable.ic_mouse_left
         MouseButton.Right -> R.drawable.ic_mouse_right
         MouseButton.Middle -> R.drawable.ic_mouse_middle
-        MouseButton.WheelUp, MouseButton.WheelDown, MouseButton.None -> null
+        MouseButton.Side1, MouseButton.Side2, MouseButton.WheelUp, MouseButton.WheelDown, MouseButton.None -> null
     }
     if (mouseIcon != null) {
         Icon(painterResource(mouseIcon), contentDescription = b.label(), tint = if (listening) NeonCyan else Color.White, modifier = Modifier.size((sizeDp * 0.5f).coerceIn(14f, 26f).dp))
@@ -337,12 +506,11 @@ private fun StatPill(content: @Composable () -> Unit) {
 private fun androidx.compose.foundation.layout.BoxScope.StatsLayer(st: GameStats) {
     val gap = Arrangement.spacedBy(6.dp)
     when (st.style) {
-        1 -> Row(Modifier.align(Alignment.TopCenter).padding(top = 6.dp), horizontalArrangement = gap) { FpsPill(st); BatteryPill(st); WifiPill(st) }
-        2 -> androidx.compose.foundation.layout.Column(Modifier.align(Alignment.TopStart).padding(start = 44.dp, top = 8.dp), verticalArrangement = gap) { FpsPill(st); BatteryPill(st); WifiPill(st) }
-        3 -> androidx.compose.foundation.layout.Column(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 8.dp), verticalArrangement = gap, horizontalAlignment = Alignment.End) { FpsPill(st); BatteryPill(st); WifiPill(st) }
-        4 -> Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), horizontalArrangement = gap) { FpsPill(st); BatteryPill(st); WifiPill(st) }
+        1 -> Row(Modifier.align(Alignment.TopCenter).padding(top = 6.dp), horizontalArrangement = gap) { BatteryPill(st); WifiPill(st) }
+        2 -> androidx.compose.foundation.layout.Column(Modifier.align(Alignment.TopStart).padding(start = 44.dp, top = 8.dp), verticalArrangement = gap) { BatteryPill(st); WifiPill(st) }
+        3 -> androidx.compose.foundation.layout.Column(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 8.dp), verticalArrangement = gap, horizontalAlignment = Alignment.End) { BatteryPill(st); WifiPill(st) }
+        4 -> Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), horizontalArrangement = gap) { BatteryPill(st); WifiPill(st) }
         else -> {
-            Box(Modifier.align(Alignment.TopStart).padding(start = 44.dp, top = 6.dp)) { FpsPill(st) }
             Row(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 6.dp), horizontalArrangement = gap) { WifiPill(st); BatteryPill(st) }
         }
     }

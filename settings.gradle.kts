@@ -15,6 +15,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Klyro"
+rootProject.name = "SabiqA1Keymapper"
 
 include(":app")
