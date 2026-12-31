@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest"><img alt="Release" src="https://img.shields.io/badge/release-v4.3.0-FFD60A?style=for-the-badge&labelColor=10131C" /></a>
-    <a href="https://www.virustotal.com/gui/file/46afdb9a1dee687c73c9f2c7f7031fa8f5e8fc2608ce03ea6869058dab6d5379/detection"><img alt="VirusTotal" src="https://img.shields.io/badge/VirusTotal-Scan_SHA256-34D399?style=for-the-badge&labelColor=10131C" /></a>
+    <a href="https://www.virustotal.com/gui/file/46afdb9a1dee687c73c9f2c7f7031fa8f5e8fc2608ce03ea6869058dab6d5379/detection"><img alt="VirusTotal" src="https://img.shields.io/badge/VirusTotal-0%2F68_Clean-34D399?style=for-the-badge&labelColor=10131C" /></a>
     <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-4C7CFF?style=for-the-badge&labelColor=10131C" /></a>
     <a href="https://www.youtube.com/@SabiqA1Gaming"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-@SabiqA1Gaming-FF0033?style=for-the-badge&labelColor=10131C" /></a>
   </p>
@@ -38,8 +38,12 @@
 ## Screenshots & Demo
 *Fresh `v4.3.0` app UI screenshots and a short BedWars demo GIF will be added under `docs/screenshots/` after final recording.*
 
-### Signed Release Checksums & Verification
-*(Note: `v4.3.0` was rebuilt with the hotbar-slot, scroll-wheel, and glow click-passthrough fixes. The previous `v4.3.0` signed APK scanned `0/67` clean on VirusTotal; link below points to the updated APK hash for fresh verification.)*
+### Signed Release Verification (`0 / 68` Clean on VirusTotal)
+<p align="center">
+  <a href="https://www.virustotal.com/gui/file/46afdb9a1dee687c73c9f2c7f7031fa8f5e8fc2608ce03ea6869058dab6d5379/detection">
+    <img src="docs/virustotal-v4.3.0-signed.png" alt="VirusTotal 0/68 Clean Scan for SabiqA1Keymapper-v4.3.0-universal-signed.apk" width="760" />
+  </a>
+</p>
 
 | Release Asset | Size (GitHub / Binary) | SHA-256 |
 | :--- | :--- | :--- |

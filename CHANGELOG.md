@@ -30,4 +30,4 @@ All notable releases of **Sabiq A1 Keymapper** are documented here.
 
 ### Security & BG-Safety
 - Macros remain strictly **single-shot** with an enforced **`25 ms`** minimum step delay (no autoclicker, no infinite loops).
-- Updated signed universal APK SHA-256: `46AFDB9A1DEE687C73C9F2C7F7031FA8F5E8FC2608CE03EA6869058DAB6D5379`. *(Previous `v4.3.0` signed build scanned `0/67` clean on VirusTotal.)*
+- Updated signed universal APK (`46AFDB9A1DEE687C73C9F2C7F7031FA8F5E8FC2608CE03EA6869058DAB6D5379`) scanned **`0 / 68` clean** on VirusTotal.
