@@ -37,10 +37,12 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
     /** Direct zero-lag callback driving native [VirtualCursorView] outside Compose! */
     @Volatile var onCursorPos: ((Float, Float) -> Unit)? = null
 
-    /** Wheel dedup + source preference so 1 physical notch ALWAYS moves EXACTLY 1 hotbar slot! */
+    /** Wheel dedup + fractional accumulator + source preference so 1 physical notch ALWAYS moves EXACTLY 1 hotbar slot! */
     @Volatile private var lastWheelTime = 0L
     @Volatile private var lastWheelDir = 0
     @Volatile private var lastAndroidWheelTime = 0L
+    @Volatile private var hasSeenAndroidWheel = false
+    @Volatile private var wheelAccum = 0f
 
     /** Tracks Inventory / Shop open state so Look Mode AND Inventory Scroll turn OFF automatically and restore when closed! */
     @Volatile private var inMenuMode = false
@@ -76,6 +78,8 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
     /** Live interactive pull-up drawer progress (0f = hidden, 1f = fully open) following cursor/finger 1:1! */
     @Volatile var onSheetDragProgress: ((Float) -> Unit)? = null
     @Volatile var onSheetDragEnd: ((Float) -> Unit)? = null
+    /** Called when user CLICKS (without swiping) inside the glow handle zone so clicks pass straight through to the game! */
+    @Volatile var onPassThroughTap: ((Float, Float) -> Unit)? = null
 
     /** Called shortly after clicking the top-right Inventory/Shop X close button to restore Look Mode automatically! */
     @Volatile var onAutoRelockAfterCloseX: (() -> Unit)? = null
@@ -89,8 +93,10 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
     /** Real system navigation-bar inset in pixels (used when handleEdge == 0 so handle sits ABOVE Home/Back/Recents). */
     @Volatile var handleBottomInsetPx: Float = 0f
 
+    private var glowPendingDrag = false
     private var glowDragActive = false
-    private var glowDragStartPos = 0f
+    private var glowDragStartX = 0f
+    private var glowDragStartY = 0f
     private var glowLastProgress = 0f
 
     /** Called on emergency stop (Shift + Esc + configured key). */
@@ -171,9 +177,9 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
                 val dir = ev.value.coerceIn(-1, 1)
                 if (dir == 0) return
                 val now = SystemClock.uptimeMillis()
-                // Prefer Android MotionEvent scroll whenever active (stops duplicate evdev + PointerCapture double-fires!).
-                if (lastAndroidWheelTime > 0L && now - lastAndroidWheelTime < 500L) return
-                val minGap = if (dir == lastWheelDir) 40L else 28L
+                // Prefer Android MotionEvent scroll once seen (prevents duplicate evdev + PointerCapture double-fires!).
+                if (hasSeenAndroidWheel && now - lastAndroidWheelTime < 1500L) return
+                val minGap = if (dir == lastWheelDir) 65L else 35L
                 if (now - lastWheelTime < minGap) return
                 lastWheelTime = now
                 lastWheelDir = dir
@@ -197,12 +203,21 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
         }
     }
 
-    /** Scroll wheel coming from Android MotionEvent / PointerCapture (strict 1-notch = 1-slot dedup!). */
-    fun onAndroidWheel(dir: Int) {
-        if (dir == 0) return
+    /** Accumulates fractional high-res wheel deltas so 1 physical notch ALWAYS moves EXACTLY 1 hotbar slot! */
+    fun onAndroidWheelDelta(vScroll: Float) {
+        if (vScroll == 0f) return
         val now = SystemClock.uptimeMillis()
+        hasSeenAndroidWheel = true
         lastAndroidWheelTime = now
-        val minGap = if (dir == lastWheelDir) 40L else 28L
+        // Reset accumulator if user reversed scroll direction or paused > 250ms
+        if (wheelAccum != 0f && ((vScroll > 0f) != (wheelAccum > 0f) || now - lastWheelTime > 250L)) {
+            wheelAccum = 0f
+        }
+        wheelAccum += vScroll
+        if (kotlin.math.abs(wheelAccum) < 0.85f) return
+        val dir = if (wheelAccum > 0f) 1 else -1
+        wheelAccum = 0f
+        val minGap = if (dir == lastWheelDir) 55L else 30L
         if (now - lastWheelTime < minGap) return
         lastWheelTime = now
         lastWheelDir = dir
@@ -213,6 +228,11 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
             onVisualizerWheel?.invoke(dir)
             engine.onWheel(dir)
         }
+    }
+
+    /** Legacy integer wheel entry point. */
+    fun onAndroidWheel(dir: Int) {
+        if (dir != 0) onAndroidWheelDelta(dir.toFloat())
     }
 
     /** Fallback for keys intercepted and delivered as Android [KeyEvent]. */
@@ -444,13 +464,35 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
             cursorYVal = ny
             // Drive native GPU cursor sprite directly with ZERO StateFlow overhead!
             onCursorPos?.invoke(nx, ny)
+            if (glowPendingDrag && !glowDragActive) {
+                val slop = 14f * screenDensity
+                val towardCenter = when (handleEdge) {
+                    1 -> ny - glowDragStartY
+                    2 -> nx - glowDragStartX
+                    3 -> glowDragStartX - nx
+                    else -> glowDragStartY - ny
+                }
+                val moved = kotlin.math.hypot(nx - glowDragStartX, ny - glowDragStartY)
+                if (towardCenter >= slop) {
+                    glowPendingDrag = false
+                    glowDragActive = true
+                } else if (moved >= slop) {
+                    // User dragged sideways/away from edge -> pass drag straight through to the game!
+                    glowPendingDrag = false
+                    engine.cursorTouchDown(glowDragStartX, glowDragStartY)
+                    engine.cursorTouchMove(nx, ny)
+                    return
+                } else {
+                    return
+                }
+            }
             if (glowDragActive) {
                 val dragDist = (170f * screenDensity).coerceAtLeast(160f)
                 val progress = when (handleEdge) {
-                    1 -> ((ny - glowDragStartPos) / dragDist).coerceIn(0f, 1f)
-                    2 -> ((nx - glowDragStartPos) / dragDist).coerceIn(0f, 1f)
-                    3 -> ((glowDragStartPos - nx) / dragDist).coerceIn(0f, 1f)
-                    else -> ((glowDragStartPos - ny) / dragDist).coerceIn(0f, 1f)
+                    1 -> ((ny - glowDragStartY) / dragDist).coerceIn(0f, 1f)
+                    2 -> ((nx - glowDragStartX) / dragDist).coerceIn(0f, 1f)
+                    3 -> ((glowDragStartX - nx) / dragDist).coerceIn(0f, 1f)
+                    else -> ((glowDragStartY - ny) / dragDist).coerceIn(0f, 1f)
                 }
                 glowLastProgress = progress
                 onSheetDragProgress?.invoke(progress)
@@ -483,21 +525,31 @@ class InputRouter(private val engine: MappingEngine, private val injector: Touch
                     val h = engine.screenHeight.coerceAtLeast(1f)
                     val cx = cursorXVal
                     val cy = cursorYVal
-                    val halfSpan = 96f * screenDensity
-                    val depth = 38f * screenDensity
+                    val halfSpan = 68f * screenDensity
+                    val depth = 24f * screenDensity
                     val inHandle = handleEnabled && when (handleEdge) {
                         1 -> cy <= depth && kotlin.math.abs(cx - w / 2f) <= halfSpan
                         2 -> cx <= depth && kotlin.math.abs(cy - h / 2f) <= halfSpan
                         3 -> cx >= w - depth && kotlin.math.abs(cy - h / 2f) <= halfSpan
                         else -> {
                             val bottomY = (h - handleBottomInsetPx).coerceAtLeast(depth)
-                            cy in (bottomY - depth)..(bottomY + 18f * screenDensity) && kotlin.math.abs(cx - w / 2f) <= halfSpan
+                            cy in (bottomY - depth)..(bottomY + 12f * screenDensity) && kotlin.math.abs(cx - w / 2f) <= halfSpan
                         }
                     }
                     if (down && inHandle) {
-                        glowDragActive = true
-                        glowDragStartPos = if (handleEdge == 2 || handleEdge == 3) cx else cy
+                        // Wait for swipe slop before stealing input — plain clicks pass straight through to the game!
+                        glowPendingDrag = true
+                        glowDragActive = false
+                        glowDragStartX = cx
+                        glowDragStartY = cy
                         glowLastProgress = 0f
+                        return
+                    }
+                    if (!down && glowPendingDrag) {
+                        glowPendingDrag = false
+                        val tx = glowDragStartX
+                        val ty = glowDragStartY
+                        onPassThroughTap?.invoke(tx, ty)
                         return
                     }
                     if (!down && glowDragActive) {

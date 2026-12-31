@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/Sabiq-A1-Gaming/SabiqA1Keymapper/releases/latest"><img alt="Release" src="https://img.shields.io/badge/release-v4.3.0-FFD60A?style=for-the-badge&labelColor=10131C" /></a>
-    <a href="https://www.virustotal.com/gui/file/6965dec4a0a39a00d0cd9b1becb267e4ef36d86d84483758af6048f5c100d5a7/detection"><img alt="VirusTotal" src="https://img.shields.io/badge/VirusTotal-0%2F67_Clean-34D399?style=for-the-badge&labelColor=10131C" /></a>
+    <a href="https://www.virustotal.com/gui/file/46afdb9a1dee687c73c9f2c7f7031fa8f5e8fc2608ce03ea6869058dab6d5379/detection"><img alt="VirusTotal" src="https://img.shields.io/badge/VirusTotal-Scan_SHA256-34D399?style=for-the-badge&labelColor=10131C" /></a>
     <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-4C7CFF?style=for-the-badge&labelColor=10131C" /></a>
     <a href="https://www.youtube.com/@SabiqA1Gaming"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-@SabiqA1Gaming-FF0033?style=for-the-badge&labelColor=10131C" /></a>
   </p>
@@ -38,17 +38,13 @@
 ## Screenshots & Demo
 *Fresh `v4.3.0` app UI screenshots and a short BedWars demo GIF will be added under `docs/screenshots/` after final recording.*
 
-### Signed Release Verification (`0 / 67` Clean on VirusTotal)
-<p align="center">
-  <a href="https://www.virustotal.com/gui/file/6965dec4a0a39a00d0cd9b1becb267e4ef36d86d84483758af6048f5c100d5a7/detection">
-    <img src="docs/virustotal-v4.3.0-signed.png" alt="VirusTotal 0/67 Clean Scan for SabiqA1Keymapper-v4.3.0-universal-signed.apk" width="760" />
-  </a>
-</p>
+### Signed Release Checksums & Verification
+*(Note: `v4.3.0` was rebuilt with the hotbar-slot, scroll-wheel, and glow click-passthrough fixes. The previous `v4.3.0` signed APK scanned `0/67` clean on VirusTotal; link below points to the updated APK hash for fresh verification.)*
 
 | Release Asset | Size (GitHub / Binary) | SHA-256 |
 | :--- | :--- | :--- |
-| `SabiqA1Keymapper-v4.3.0-universal-signed.apk` | `16.6 MB` (`15.84 MiB`) | `6965DEC4A0A39A00D0CD9B1BECB267E4EF36D86D84483758AF6048F5C100D5A7` |
-| `SabiqA1Keymapper-v4.3.0-arm64-v8a-signed.apk` | `14.0 MB` (`13.37 MiB`) | `4AC523DCFB55A77A70C187853F02DAE0D0D52575E3CE3517241FCABFDCC29AD7` |
+| `SabiqA1Keymapper-v4.3.0-universal-signed.apk` | `16.6 MB` (`15.84 MiB`) | `46AFDB9A1DEE687C73C9F2C7F7031FA8F5E8FC2608CE03EA6869058DAB6D5379` |
+| `SabiqA1Keymapper-v4.3.0-arm64-v8a-signed.apk` | `14.0 MB` (`13.37 MiB`) | `9C493AF9AF6445128D94480E1CC7079DFAE1BF99A64B31DDD2368B74CE5B0648` |
 
 - **Signer Certificate DN:** `CN=Sabiq A1 Gaming, O=Sabiq A1 Gaming, C=IN`
 - **Signer Certificate SHA-256:** `00c6d3fad3eb99730c132df48f2cb6eda3eb202afe5cc48b0588eba75ecc551f`

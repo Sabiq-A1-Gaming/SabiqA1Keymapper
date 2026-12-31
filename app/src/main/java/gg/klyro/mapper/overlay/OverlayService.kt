@@ -209,6 +209,9 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                 if (p >= 0.28f) setSheetOpen(true) else setSheetOpen(false)
             }
         }
+        router.onPassThroughTap = { tx, ty ->
+            passTapThroughGlow(tx, ty)
+        }
         router.onAutoRelockAfterCloseX = {
             lifecycleScope.launch {
                 kotlinx.coroutines.delay(90L)
@@ -873,8 +876,8 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                     // When PointerCapture is active, dispatchCapturedPointerEvent already delivers ACTION_SCROLL!
                     if (hasPointerCapture()) return true
                     val vScroll = event.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL)
-                    if (kotlin.math.abs(vScroll) >= 0.18f) {
-                        router.onAndroidWheel(if (vScroll > 0f) 1 else -1)
+                    if (vScroll != 0f) {
+                        router.onAndroidWheelDelta(vScroll)
                         return true
                     }
                 }
@@ -919,9 +922,11 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             defaultFocusHighlightEnabled = false
             pointerIcon = android.view.PointerIcon.getSystemIcon(this@OverlayService, android.view.PointerIcon.TYPE_NULL)
             val fullDist = (170f * density).coerceAtLeast(160f)
+            val slop = 14f * density
             var startX = 0f
             var startY = 0f
             var dragging = false
+            var swiped = false
             setOnTouchListener { _, ev ->
                 if (!settings.value.bottomBarEnabled || editor != null) return@setOnTouchListener false
                 when (ev.actionMasked) {
@@ -929,31 +934,42 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                         startX = ev.rawX
                         startY = ev.rawY
                         dragging = true
+                        swiped = false
                         sheetAnimating = false
                         true
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
                         if (!dragging) return@setOnTouchListener false
-                        val p = when (settings.value.handleEdge) {
-                            1 -> ((ev.rawY - startY) / fullDist).coerceIn(0f, 1f)
-                            2 -> ((ev.rawX - startX) / fullDist).coerceIn(0f, 1f)
-                            3 -> ((startX - ev.rawX) / fullDist).coerceIn(0f, 1f)
-                            else -> ((startY - ev.rawY) / fullDist).coerceIn(0f, 1f)
+                        val towardCenter = when (settings.value.handleEdge) {
+                            1 -> ev.rawY - startY
+                            2 -> ev.rawX - startX
+                            3 -> startX - ev.rawX
+                            else -> startY - ev.rawY
                         }
-                        if (p > 0.02f) {
-                            sheet?.let { v ->
-                                if (v.visibility != View.VISIBLE) {
-                                    v.visibility = View.VISIBLE
-                                    syncOverlayAlphas(modalOpen = true)
+                        if (!swiped && towardCenter >= slop) swiped = true
+                        if (swiped) {
+                            val p = (towardCenter / fullDist).coerceIn(0f, 1f)
+                            if (p > 0.02f) {
+                                sheet?.let { v ->
+                                    if (v.visibility != View.VISIBLE) {
+                                        v.visibility = View.VISIBLE
+                                        syncOverlayAlphas(modalOpen = true)
+                                    }
                                 }
+                                sheetProgress.value = p
                             }
-                            sheetProgress.value = p
                         }
                         true
                     }
-                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    android.view.MotionEvent.ACTION_UP -> {
                         if (!dragging) return@setOnTouchListener false
                         dragging = false
+                        if (!swiped) {
+                            // Plain tap on the glow pill -> pass straight through to the game button underneath!
+                            passTapThroughGlow(startX, startY)
+                            return@setOnTouchListener true
+                        }
+                        swiped = false
                         val p = when (settings.value.handleEdge) {
                             1 -> ((ev.rawY - startY) / fullDist).coerceIn(0f, 1f)
                             2 -> ((ev.rawX - startX) / fullDist).coerceIn(0f, 1f)
@@ -962,6 +978,11 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                         }
                         if (p >= 0.28f) setSheetOpen(true) else setSheetOpen(false)
                         true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        dragging = false
+                        swiped = false
+                        false
                     }
                     else -> false
                 }
@@ -1062,7 +1083,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             }
             android.view.MotionEvent.ACTION_SCROLL -> {
                 val vScroll = event.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL)
-                if (kotlin.math.abs(vScroll) >= 0.18f) router.onAndroidWheel(if (vScroll > 0f) 1 else -1)
+                if (vScroll != 0f) router.onAndroidWheelDelta(vScroll)
             }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                 if (lastCapturedButtons != 0) syncCapturedButtons(0)
@@ -1592,6 +1613,45 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
     }
 
+    /**
+     * Passes a plain click/tap through the thin glow swipe handle directly onto the game button underneath.
+     * Temporarily marks `bubble` non-touchable ONLY when the coordinate actually hits `bubble`'s thin rect,
+     * so game buttons underneath receive the tap cleanly without ever interfering with keyboard focus.
+     */
+    private fun passTapThroughGlow(x: Float, y: Float) {
+        val b = bubble
+        val d = resources.displayMetrics.density
+        val w = engine.screenWidth.coerceAtLeast(1f)
+        val h = engine.screenHeight.coerceAtLeast(1f)
+        val edge = settings.value.handleEdge.coerceIn(0, 3)
+        val halfSpan = (HANDLE_W_DP / 2f + 4f) * d
+        val thick = (HANDLE_H_DP + 4f) * d
+        val hitsBubble = b != null && b.isAttachedToWindow && settings.value.bottomBarEnabled && when (edge) {
+            1 -> y <= thick && kotlin.math.abs(x - w / 2f) <= halfSpan
+            2 -> x <= thick && kotlin.math.abs(y - h / 2f) <= halfSpan
+            3 -> x >= w - thick && kotlin.math.abs(y - h / 2f) <= halfSpan
+            else -> {
+                val bottomY = (h - handleBottomInsetState.value).coerceAtLeast(thick)
+                y in (bottomY - thick)..(bottomY + 8f * d) && kotlin.math.abs(x - w / 2f) <= halfSpan
+            }
+        }
+        if (!hitsBubble || b == null) {
+            engine.tapPassThrough(x, y)
+            return
+        }
+        bubbleParams.flags = bubbleParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        runCatching { wm.updateViewLayout(b, bubbleParams) }
+        b.post {
+            engine.tapPassThrough(x, y)
+            b.postDelayed({
+                if (b.isAttachedToWindow) {
+                    bubbleParams.flags = bubbleParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                    runCatching { wm.updateViewLayout(b, bubbleParams) }
+                }
+            }, 95L)
+        }
+    }
+
     private fun bestDisplayMode(): android.view.Display.Mode? = runCatching {
         val d = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else @Suppress("DEPRECATION") wm.defaultDisplay
         val cur = d?.mode ?: return@runCatching null
@@ -1658,8 +1718,8 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         private const val EXTRA_GAME = "game"
         private const val BUBBLE_W_DP = 44
         private const val BUBBLE_H_DP = 44 // Legacy constant
-        private const val HANDLE_W_DP = 180
-        private const val HANDLE_H_DP = 28 // Easy swipe handle positioned cleanly ABOVE Home / Back / Recents!
+        private const val HANDLE_W_DP = 116
+        private const val HANDLE_H_DP = 10 // Thin edge strip strictly BELOW hotbar slots (3..9) so it never swallows hotbar taps!
         private const val SHEET_DP = 320
         // Keep EVERY button, K+M visualizer, and the overlay sheet itself crisp & consistent (ZERO opacity drop!)
         private const val ALPHA_PLAY = 0.79f

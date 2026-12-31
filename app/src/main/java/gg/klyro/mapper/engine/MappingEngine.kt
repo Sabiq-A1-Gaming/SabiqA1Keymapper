@@ -146,6 +146,15 @@ class MappingEngine(
         }
     }
 
+    /** Clean single tap passed straight through the glow swipe zone to the game button underneath! */
+    fun tapPassThrough(x: Float, y: Float) {
+        scope.launch {
+            injector.down(PASSTHROUGH_POINTER_ID, x, y)
+            delay(42)
+            injector.up(PASSTHROUGH_POINTER_ID)
+        }
+    }
+
     fun isLockButton(button: MouseButton): Boolean =
         button != MouseButton.Left && mapping.components.any {
             it.type == MappingType.MouseUnlock && it.binding.mouse == button
@@ -196,13 +205,13 @@ class MappingEngine(
                 val targetPid = pid(target)
                 try {
                     injector.down(targetPid, cx(target), cy(target))
-                    // Crisp 26ms hold reliably registers on 60fps Blockman GO with minimal latency!
-                    delay(26)
+                    // 38ms hold registers cleanly on every 30-60fps game frame without skipping!
+                    delay(38)
                 } finally {
                     injector.up(targetPid)
                 }
-                // Brief 8ms gap when more notches are queued so Blockman GO never merges back-to-back taps!
-                if (scrollTapQueue.isNotEmpty()) delay(8)
+                // 22ms gap between queued notches prevents back-to-back taps merging in Blockman GO!
+                if (scrollTapQueue.isNotEmpty()) delay(22)
             }
         }
     }
@@ -339,8 +348,8 @@ class MappingEngine(
     fun onWheel(dir: Int) {
         if (dir == 0) return
         val now = SystemClock.uptimeMillis()
-        // Lightweight duplicate filter only (40ms same / 28ms reverse) — rapid real notches are QUEUED, never dropped!
-        val minGap = if (dir == lastWheelDir) 40L else 28L
+        // Dedup is handled cleanly in InputRouter (with fractional wheel accumulation); guard only tiny glitches here.
+        val minGap = if (dir == lastWheelDir) 35L else 20L
         if (now - lastWheelCycleAt < minGap) return
         lastWheelCycleAt = now
         lastWheelDir = dir
@@ -806,6 +815,7 @@ class MappingEngine(
         const val AIM_ID_A = 2002
         const val AIM_ID_B = 2003
         const val CURSOR_POINTER_ID = 7999
+        const val PASSTHROUGH_POINTER_ID = 7997
         val TAP_TYPES = setOf(MappingType.Button, MappingType.RepeatTap, MappingType.FireButton)
         val ACTION_TYPES = setOf(
             MappingType.Button,

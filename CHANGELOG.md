@@ -23,6 +23,11 @@ All notable releases of **Sabiq A1 Keymapper** are documented here.
 - Bumped `bottomBarEnabled_v5` (`true`) and `handleEdge_v3` (`0`, Bottom) so installs stuck hidden restore cleanly.
 - Cleaned up stale floating-badge and `v1.0.0` strings across the app.
 
+### Fixed (Rebuilt `v4.3.0` pre-public release)
+- **Hotbar number keys (`3`–`8`) & inventory scroll skips:** Shrunk the bottom swipe host (`bubble`) from `180×28 dp` down to a razor-thin `116×10 dp` edge strip strictly below all hotbar slots so injected taps are never swallowed.
+- **Scroll-wheel accuracy:** Added fractional `vScroll` accumulation (`0.85f` threshold), fixed first-notch `evdev` + Android `ACTION_SCROLL` double-firing, and tuned queued tap timing to `38 ms` hold + `22 ms` gap.
+- **Glow bar click pass-through:** Plain mouse clicks and finger taps on the glow bar now pass straight through to the game buttons underneath; only a `14 dp` swipe toward center opens the overlay menu.
+
 ### Security & BG-Safety
 - Macros remain strictly **single-shot** with an enforced **`25 ms`** minimum step delay (no autoclicker, no infinite loops).
-- Verified signed universal APK (`6965DEC4…100D5A7`) scanned **`0 / 67` clean** on VirusTotal.
+- Updated signed universal APK SHA-256: `46AFDB9A1DEE687C73C9F2C7F7031FA8F5E8FC2608CE03EA6869058DAB6D5379`. *(Previous `v4.3.0` signed build scanned `0/67` clean on VirusTotal.)*
