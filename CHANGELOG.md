@@ -2,6 +2,15 @@
 
 All notable releases of **Sabiq A1 Keymapper** are documented here.
 
+## `v4.3.1` (`versionCode = 56`) — 2027-01-01
+### Fixed & Improved
+- **Android 8–10 (`SDK 26–29`) setup flow:** Phones without Android 11's built-in Wireless Debugging menu (e.g., OPPO ColorOS Android 10) now see a dedicated **Android 8–10 Setup Card** instead of the confusing `"Keep Wireless Debugging ON and tap Pair again."` error.
+- Explains all 3 paths right inside the app: **Software Update (Android 11+)**, **No-PC 2nd Android phone (`Bugjaeger Mobile ADB` / `webadb.com`)**, and **PC (`adb tcpip 5555`)** — plus a 1-tap **`Connect (Port 5555)`** button and updated **Shizuku** (`Android 8–16`) & **Fix My Phone** guidance.
+
+### Security
+- Signed with the same official release certificate (`CN=Sabiq A1 Gaming, O=Sabiq A1 Gaming, C=IN`) — updates cleanly over `v4.3.0`.
+- Signed universal APK (`94CD08E9B76F44580473A3C731343B5F3D46C7231056C6A5C1DE840A7E2DF574`) scanned **`0 / 66` clean** on VirusTotal.
+
 ## `v4.3.0` (`versionCode = 55`) — 2026-12-30 *(First Official Release-Signed Build)*
 > **Upgrade Note:** Previously installed debug/test builds (`v1.0.0`–`v4.3.0` debug) use a different signature. Export any custom layout first, uninstall the old test build, then install the official signed release APK. Future signed updates will install directly over `v4.3.0`.
 

@@ -385,13 +385,21 @@ fun ActivationScreen(
             KlyroCard {
                 when (tab) {
                     0 -> {
+                        val isAndroid11Plus = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
                         KlyroStep(
                             1,
-                            stringResource(R.string.act_wireless_pair),
+                            if (isAndroid11Plus) stringResource(R.string.act_wireless_pair) else tr("Android 8–10: enable port 5555 via PC", "Android 8–10: ative a porta 5555 via PC"),
                             done = adbStatus == AdbStatus.Connected,
-                            note = adbError ?: tr("Recommended! Only this app needed — no Shizuku required (Android 11+).", "Recomendado! Só este app — sem Shizuku (Android 11+)."),
+                            note = adbError ?: if (isAndroid11Plus) {
+                                tr("Recommended! Only this app needed — no Shizuku required (Android 11+).", "Recomendado! Só este app — sem Shizuku (Android 11+).")
+                            } else {
+                                tr("Wireless Debugging requires Android 11+. Run 'adb tcpip 5555' from PC once per reboot, or use the Shizuku tab.", "Depuração sem fio exige Android 11+. Use 'adb tcpip 5555' via PC ou a aba Shizuku.")
+                            },
                         ) {
-                            KlyroButton(stringResource(R.string.act_wireless_open), onClick = onOpenPairing)
+                            KlyroButton(
+                                if (isAndroid11Plus) stringResource(R.string.act_wireless_open) else tr("Guide", "Guia"),
+                                onClick = onOpenPairing,
+                            )
                         }
                         KlyroDivider()
                         KlyroStep(
@@ -443,7 +451,7 @@ fun ActivationScreen(
                             4,
                             stringResource(R.string.act_start_service),
                             done = status.backend == Backend.Shizuku,
-                            note = tr("Optional: uses official Shizuku Binder IPC (Android 11–16).", "Opcional: usa Shizuku UserService oficial (Android 11–16)."),
+                            note = tr("Optional: uses official Shizuku Binder IPC (Android 8–16).", "Opcional: usa Shizuku UserService oficial (Android 8–16)."),
                         ) {
                             KlyroButton(
                                 if (status.starting) tr("Starting…", "Iniciando…")

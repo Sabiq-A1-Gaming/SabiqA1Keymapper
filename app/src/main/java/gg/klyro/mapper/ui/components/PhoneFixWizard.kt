@@ -125,9 +125,10 @@ fun PhoneFixWizardCard(context: Context) {
                 )
             }
         }
+        val isPre11 = Build.VERSION.SDK_INT < Build.VERSION_CODES.R
         WizardCheckRow(
-            title = tr("Developer Options / Wireless Debug", "Opções do Desenvolvedor"),
-            subtitle = tr("Turn ON Wireless Debugging (no PC needed)", "Ative a Depuração sem fio"),
+            title = if (isPre11) tr("Developer Options / USB Debugging", "Opções do Desenvolvedor / Depuração USB") else tr("Developer Options / Wireless Debug", "Opções do Desenvolvedor"),
+            subtitle = if (isPre11) tr("Android 8–10: USB Debugging + 'adb tcpip 5555' (via PC or 2nd phone)", "Android 8–10: Depuração USB + 'adb tcpip 5555' (PC ou 2º celular)") else tr("Turn ON Wireless Debugging (no PC needed)", "Ative a Depuração sem fio"),
             ok = false,
             showNeutral = true,
             actionLabel = tr("Open", "Abrir"),
@@ -273,7 +274,7 @@ private fun detectBrandTips(brand: String): BrandTips = when {
         "OriginOS / FuntouchOS (Vivo / iQOO)",
         listOf(
             "Settings → Battery → High background power consumption → enable Sabiq A1.",
-            "Developer Options → turn ON 'Wireless Debugging' & disable permission restrictions if shown.",
+            "Developer Options → turn ON 'Wireless Debugging' (Android 11+) or run 'adb tcpip 5555' via PC on Android 8–10.",
             "Lock Sabiq A1 in Recents to prevent aggressive RAM cleanup.",
         ),
     )
@@ -287,7 +288,7 @@ private fun detectBrandTips(brand: String): BrandTips = when {
     else -> BrandTips(
         "Android Stock / Pixel",
         listOf(
-            "Developer Options → turn ON 'Wireless Debugging' & pair using the 6-digit code.",
+            "Developer Options → turn ON 'Wireless Debugging' (Android 11+) & pair with 6-digit code. On Android 8–10, use 'adb tcpip 5555' via PC or Shizuku.",
             "Battery → set Sabiq A1 Keymapper to 'Unrestricted'.",
         ),
     )

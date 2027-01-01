@@ -4,7 +4,11 @@ Quick fixes for the most common OTG & Wireless Debugging issues — plus how to 
 
 ## 1. Compatibility & Tested Devices
 - **Minimum Android version:** Android 8.0 (`minSdk 26`, `targetSdk 34`).
-- **Wireless Debugging (no PC / no Shizuku):** Android 11+. *(On Android 8–10, use Shizuku or ADB from a PC.)*
+- **Wireless Debugging (no PC / no Shizuku):** **Android 11+ only** (Google introduced this toggle in Android 11).
+- **Android 8–10 phones (`SDK 26–29`):** No single-phone toggle exists, so use one of these once per reboot:
+  1. **Software Update (best):** Check *Settings → Software Update* — updating to **Android 11+** unlocks built-in no-PC Wireless Debugging.
+  2. **No PC (2nd Android phone):** Connect to a friend's/family member's Android phone via USB/OTG cable, open **Bugjaeger Mobile ADB** (Play Store) or Chrome → `webadb.com`, and run `adb tcpip 5555` (or start Shizuku). Unplug and tap **Connect (Port 5555)** in-app.
+  3. **With a PC:** Turn ON **USB Debugging** (+ *Disable Permission Monitoring* on ColorOS/OPPO), plug in once per reboot, run `adb tcpip 5555`, unplug, and tap **Connect (Port 5555)** / **Start** (or use the **Shizuku** tab).
 - **CPU architectures:** `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` (all included in `universal-signed.apk`).
 - **Verified directly by creator:** Android 15 (Realme / ColorOS). *If you test another phone/ROM and everything works, open a GitHub Issue with your phone model & Android version so we can add it to the community list!*
 
@@ -34,6 +38,14 @@ Open **Settings → Fix My Phone (Auto-Setup Wizard)** inside the app to jump di
 ---
 
 ## 3. Common Issues & Fixes
+
+### "Wireless Debugging" isn't showing in Developer Options (Android 8–10)
+Google only added **Wireless Debugging** starting in **Android 11 (SDK 30)**. On Android 8–10 (for example older OPPO/ColorOS, Realme, Xiaomi, and Vivo devices), the toggle does not exist — it is an OS limitation, not a bug in your phone or the app.
+- First check **Settings → Software Update** to see if an Android 11+ update is available.
+- Otherwise, turn ON **USB Debugging** (plus **Disable Permission Monitoring** on OPPO/Realme/OnePlus) and run `adb tcpip 5555` **once after each reboot** using either:
+  - **No PC:** a 2nd Android phone + USB/OTG cable with **Bugjaeger Mobile ADB** or Chrome → `webadb.com`, OR
+  - **PC:** ADB on Windows/macOS/Linux.
+- Then unplug and tap **Start** (or **Connect (Port 5555)** in `v4.3.1+`), or switch to the optional **Shizuku** tab.
 
 ### Service won't start / "Wireless Debugging didn't respond"
 1. Turn **Wireless Debugging** **OFF**, wait 3 seconds, then turn it **ON**.

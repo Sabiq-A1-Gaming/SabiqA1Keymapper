@@ -62,9 +62,10 @@ class AdbRepository private constructor(private val context: Context) {
             return true
         }
         _status.value = AdbStatus.Connecting
+        val isPreAndroid11 = Build.VERSION.SDK_INT < Build.VERSION_CODES.R
         val ok = try {
             var connected = false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!isPreAndroid11) {
                 connected = try {
                     manager.autoConnect(context, timeoutMs)
                 } catch (e: AdbPairingRequiredException) {
@@ -92,7 +93,11 @@ class AdbRepository private constructor(private val context: Context) {
         }
         _status.value = AdbStatus.Disconnected
         if (_lastError.value.isNullOrBlank()) {
-            _lastError.value = "Could not connect. Keep Wireless Debugging ON and tap Pair again."
+            _lastError.value = if (isPreAndroid11) {
+                "Android ${Build.VERSION.RELEASE} has no built-in Wireless Debugging (Android 11+ only). Run 'adb tcpip 5555' once per reboot from a PC or a 2nd Android phone (Bugjaeger / webadb.com), or use the Shizuku tab."
+            } else {
+                "Could not connect. Keep Wireless Debugging ON and tap Pair again."
+            }
         }
         return false
     }
@@ -125,7 +130,11 @@ class AdbRepository private constructor(private val context: Context) {
                 .getOrDefault(false)
             if (ok) break
         }
-        if (ok) _lastError.value = null
+        if (ok) {
+            _lastError.value = null
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && port == 5555) {
+            _lastError.value = "Port 5555 not open yet. Turn ON USB Debugging, run 'adb tcpip 5555' from PC once per reboot, then tap Connect (Port 5555) again — or switch to the Shizuku tab."
+        }
         _status.value = if (ok) AdbStatus.Connected else AdbStatus.Disconnected
     }
 
@@ -152,7 +161,7 @@ class AdbRepository private constructor(private val context: Context) {
     /** Pairs using the 6-digit Wireless Debugging code (tries host IP first, then 127.0.0.1). */
     suspend fun pair(port: Int, code: String, host: String? = null): Boolean = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            _lastError.value = "Wireless pairing requires Android 11 or newer."
+            _lastError.value = "Wireless pairing requires Android 11+. On Android ${Build.VERSION.RELEASE}, run 'adb tcpip 5555' from PC once per reboot (then tap Connect Port 5555) or use the Shizuku tab."
             return@withContext false
         }
         _lastError.value = null
